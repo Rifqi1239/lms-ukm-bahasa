@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 
@@ -14,26 +13,26 @@
 <body class="lms-page">
 
     @php
-        $practices = $module->practices->keyBy('type');
+    $practices = $module->practices->keyBy('type');
 
-        $independentPractice = $practices->get('independent');
-        $assessmentPractice = $practices->get('assessment');
+    $independentPractice = $practices->get('independent');
+    $assessmentPractice = $practices->get('assessment');
 
-        $independentQuestionCount = $independentPractice
-            ? $independentPractice->questions()->count()
-            : 0;
+    $independentQuestionCount = $independentPractice
+    ? $independentPractice->active_questions_count
+    : 0;
 
-        $assessmentQuestionCount = $assessmentPractice
-            ? $assessmentPractice->questions()->count()
-            : 0;
+    $assessmentQuestionCount = $assessmentPractice
+    ? $assessmentPractice->active_questions_count
+    : 0;
 
-        $independentAvailable = $independentPractice
-            && $independentPractice->is_active
-            && $independentQuestionCount > 0;
+    $independentAvailable = $independentPractice
+    && $independentPractice->is_active
+    && $independentQuestionCount > 0;
 
-        $assessmentAvailable = $assessmentPractice
-            && $assessmentPractice->isAvailable()
-            && $assessmentQuestionCount > 0;
+    $assessmentAvailable = $assessmentPractice
+    && $assessmentPractice->isAvailable()
+    && $assessmentQuestionCount > 0;
     @endphp
 
     <!-- NAVBAR -->
@@ -111,15 +110,15 @@
 
                 @if ($module->cover_image)
 
-                    <img
-                        src="{{ asset('storage/' . $module->cover_image) }}"
-                        alt="{{ $module->title }}">
+                <img
+                    src="{{ asset('storage/' . $module->cover_image) }}"
+                    alt="{{ $module->title }}">
 
                 @else
 
-                    <div class="module-cover-placeholder">
-                        {{ strtoupper(substr($module->title, 0, 1)) }}
-                    </div>
+                <div class="module-cover-placeholder">
+                    {{ strtoupper(substr($module->title, 0, 1)) }}
+                </div>
 
                 @endif
 
@@ -236,31 +235,31 @@
 
                             @if ($independentAvailable)
 
-                                <span class="practice-status available">
-                                    Latihan tersedia
-                                </span>
+                            <span class="practice-status available">
+                                Latihan tersedia
+                            </span>
 
-                                <a
-                                    href="{{ route('quiz.start', [
+                            <a
+                                href="{{ route('quiz.start', [
                                         'module' => $module->id,
                                         'type' => 'independent'
                                     ]) }}"
-                                    class="button button-outline practice-action">
-                                    Mulai Latihan Mandiri
-                                </a>
+                                class="button button-outline practice-action">
+                                Mulai Latihan Mandiri
+                            </a>
 
                             @else
 
-                                <span class="practice-status unavailable">
-                                    Latihan belum tersedia
-                                </span>
+                            <span class="practice-status unavailable">
+                                Latihan belum tersedia
+                            </span>
 
-                                <button
-                                    type="button"
-                                    class="button button-outline practice-action"
-                                    disabled>
-                                    Belum Tersedia
-                                </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Belum Tersedia
+                            </button>
 
                             @endif
 
@@ -291,136 +290,136 @@
 
                         @if ($assessmentPractice)
 
-                            <div class="module-practice-info">
-                                <span>Mulai</span>
+                        <div class="module-practice-info">
+                            <span>Mulai</span>
 
-                                <strong>
-                                    {{ $assessmentPractice->start_at
+                            <strong>
+                                {{ $assessmentPractice->start_at
                                         ? $assessmentPractice->start_at->format('d-m-Y H:i')
                                         : 'Belum ditentukan' }}
-                                </strong>
-                            </div>
+                            </strong>
+                        </div>
 
-                            <div class="module-practice-info">
-                                <span>Deadline</span>
+                        <div class="module-practice-info">
+                            <span>Deadline</span>
 
-                                <strong>
-                                    {{ $assessmentPractice->deadline_at
+                            <strong>
+                                {{ $assessmentPractice->deadline_at
                                         ? $assessmentPractice->deadline_at->format('d-m-Y H:i')
                                         : 'Belum ditentukan' }}
-                                </strong>
-                            </div>
+                            </strong>
+                        </div>
 
-                            <div class="module-practice-footer">
+                        <div class="module-practice-footer">
 
-                                @if ($assessmentAvailable)
+                            @if ($assessmentAvailable)
 
-                                    <span class="practice-status available">
-                                        Penilaian sedang berlangsung
-                                    </span>
+                            <span class="practice-status available">
+                                Penilaian sedang berlangsung
+                            </span>
 
-                                    <a
-                                        href="{{ route('quiz.start', [
+                            <a
+                                href="{{ route('quiz.start', [
                                             'module' => $module->id,
                                             'type' => 'assessment'
                                         ]) }}"
-                                        class="button button-outline practice-action">
-                                        Mulai Latihan Penilaian
-                                    </a>
+                                class="button button-outline practice-action">
+                                Mulai Latihan Penilaian
+                            </a>
 
-                                @elseif (!$assessmentPractice->is_active)
+                            @elseif (!$assessmentPractice->is_active)
 
-                                    <span class="practice-status unavailable">
-                                        Latihan penilaian dinonaktifkan
-                                    </span>
+                            <span class="practice-status unavailable">
+                                Latihan penilaian dinonaktifkan
+                            </span>
 
-                                    <button
-                                        type="button"
-                                        class="button button-outline practice-action"
-                                        disabled>
-                                        Tidak Tersedia
-                                    </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Tidak Tersedia
+                            </button>
 
-                                @elseif (
-                                    !$assessmentPractice->start_at ||
-                                    !$assessmentPractice->deadline_at
-                                )
+                            @elseif (
+                            !$assessmentPractice->start_at ||
+                            !$assessmentPractice->deadline_at
+                            )
 
-                                    <span class="practice-status unavailable">
-                                        Jadwal penilaian belum diatur
-                                    </span>
+                            <span class="practice-status unavailable">
+                                Jadwal penilaian belum diatur
+                            </span>
 
-                                    <button
-                                        type="button"
-                                        class="button button-outline practice-action"
-                                        disabled>
-                                        Belum Tersedia
-                                    </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Belum Tersedia
+                            </button>
 
-                                @elseif (now()->lt($assessmentPractice->start_at))
+                            @elseif (now()->lt($assessmentPractice->start_at))
 
-                                    <span class="practice-status upcoming">
-                                        Penilaian belum dimulai
-                                    </span>
+                            <span class="practice-status upcoming">
+                                Penilaian belum dimulai
+                            </span>
 
-                                    <button
-                                        type="button"
-                                        class="button button-outline practice-action"
-                                        disabled>
-                                        Belum Dimulai
-                                    </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Belum Dimulai
+                            </button>
 
-                                @elseif (now()->greaterThanOrEqualTo($assessmentPractice->deadline_at))
+                            @elseif (now()->greaterThanOrEqualTo($assessmentPractice->deadline_at))
 
-                                    <span class="practice-status unavailable">
-                                        Waktu penilaian sudah berakhir
-                                    </span>
+                            <span class="practice-status unavailable">
+                                Waktu penilaian sudah berakhir
+                            </span>
 
-                                    <button
-                                        type="button"
-                                        class="button button-outline practice-action"
-                                        disabled>
-                                        Waktu Berakhir
-                                    </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Waktu Berakhir
+                            </button>
 
-                                @else
+                            @else
 
-                                    <span class="practice-status unavailable">
-                                        Penilaian belum tersedia
-                                    </span>
+                            <span class="practice-status unavailable">
+                                Penilaian belum tersedia
+                            </span>
 
-                                    <button
-                                        type="button"
-                                        class="button button-outline practice-action"
-                                        disabled>
-                                        Tidak Tersedia
-                                    </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Tidak Tersedia
+                            </button>
 
-                                @endif
+                            @endif
 
-                            </div>
+                        </div>
 
                         @else
 
-                            <div class="module-practice-info">
-                                <span>Jadwal</span>
-                                <strong>Belum tersedia</strong>
-                            </div>
+                        <div class="module-practice-info">
+                            <span>Jadwal</span>
+                            <strong>Belum tersedia</strong>
+                        </div>
 
-                            <div class="module-practice-footer">
+                        <div class="module-practice-footer">
 
-                                <span class="practice-status unavailable">
-                                    Latihan penilaian belum tersedia
-                                </span>
+                            <span class="practice-status unavailable">
+                                Latihan penilaian belum tersedia
+                            </span>
 
-                                <button
-                                    type="button"
-                                    class="button button-outline practice-action"
-                                    disabled>
-                                    Belum Tersedia
-                                </button>
+                            <button
+                                type="button"
+                                class="button button-outline practice-action"
+                                disabled>
+                                Belum Tersedia
+                            </button>
 
-                            </div>
+                        </div>
 
                         @endif
 

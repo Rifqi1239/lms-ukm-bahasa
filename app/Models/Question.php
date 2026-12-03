@@ -13,7 +13,21 @@ class Question extends Model
         'module_practice_id',
         'question_text',
         'explanation',
+        'version_group_id',
+        'version_number',
+        'is_active',
+        'archived_at',
+        'submission_token',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'version_number' => 'integer',
+            'is_active' => 'boolean',
+            'archived_at' => 'datetime',
+        ];
+    }
 
     public function module(): BelongsTo
     {
@@ -33,5 +47,19 @@ class Question extends Model
     public function quizAnswers(): HasMany
     {
         return $this->hasMany(QuizAnswer::class);
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(
+            Question::class,
+            'version_group_id',
+            'version_group_id'
+        )->orderBy('version_number');
+    }
+
+    public function attemptSnapshots(): HasMany
+    {
+        return $this->hasMany(QuizAttemptQuestion::class);
     }
 }

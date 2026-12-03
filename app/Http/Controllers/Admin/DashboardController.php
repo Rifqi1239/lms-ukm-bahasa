@@ -24,36 +24,41 @@ class DashboardController extends Controller
 
             $totalModules = Module::count();
 
-            $totalQuestions = Question::count();
+            // Hanya menghitung soal aktif yang belum diarsipkan.
+            $totalQuestions = Question::where('is_active', true)
+                ->whereNull('archived_at')
+                ->count();
 
         } else {
 
             // DASHBOARD PENGAJAR
             $groupId = $user->language_group_id;
 
-            // Jumlah anggota dalam kelompok pengajar
+            // Jumlah anggota dalam kelompok pengajar.
             $totalUsers = $groupId
                 ? User::where('role', 'anggota')
                     ->where('language_group_id', $groupId)
                     ->count()
                 : 0;
 
-            // Kelompok bahasa yang ditangani pengajar
+            // Kelompok bahasa yang ditangani pengajar.
             $totalLanguageGroups = $groupId
                 ? LanguageGroup::where('id', $groupId)->count()
                 : 0;
 
-            // Modul dalam kelompok pengajar
+            // Modul dalam kelompok pengajar.
             $totalModules = $groupId
                 ? Module::where('language_group_id', $groupId)->count()
                 : 0;
 
-            // Jumlah soal dari modul kelompok pengajar
+            // Jumlah soal aktif dari modul kelompok pengajar.
             $totalQuestions = $groupId
-                ? Module::where('language_group_id', $groupId)
-                    ->withCount('questions')
-                    ->get()
-                    ->sum('questions_count')
+                ? Question::whereHas('module', function ($query) use ($groupId) {
+                    $query->where('language_group_id', $groupId);
+                })
+                    ->where('is_active', true)
+                    ->whereNull('archived_at')
+                    ->count()
                 : 0;
         }
 

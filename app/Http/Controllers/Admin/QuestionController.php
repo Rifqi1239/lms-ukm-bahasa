@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -55,28 +56,40 @@ class QuestionController extends Controller
     }
 
     /**
-     * Memastikan soal pada latihan penilaian tidak diubah
-     * selama periode penilaian sedang berlangsung.
+     * Mengunci pengelolaan soal selama periode assessment aktif.
      */
-    private function ensureQuestionCanBeModified(Question $question): void
+    private function ensurePracticeCanManageQuestions(ModulePractice $practice): void
     {
-        $question->loadMissing('practice');
-
-        $practice = $question->practice;
-
         if (
-            $practice &&
             $practice->type === 'assessment' &&
             $practice->isAvailable()
         ) {
             throw ValidationException::withMessages([
-                'practice_type' => 'Soal tidak dapat diubah selama latihan penilaian sedang berlangsung.',
+                'practice_type' => 'Soal latihan penilaian tidak dapat diubah selama periode penilaian masih berlangsung.',
             ]);
         }
     }
 
     /**
-     * Mengambil atau membuat latihan berdasarkan modul dan jenisnya.
+     * Memeriksa jadwal latihan asal sebelum perubahan.
+     */
+    private function ensureQuestionCanBeModified(Question $question): void
+    {
+        $question->loadMissing('practice');
+
+        if ($question->practice) {
+            $this->ensurePracticeCanManageQuestions($question->practice);
+        }
+    }
+
+    /**
+     * Mendapatkan atau membuat latihan berdasarkan modul dan tipe.
+     *
+     * Jika latihan sudah ada, periksa jadwal LAMA terlebih dahulu.
+     * Jika jadwal lama sudah berakhir, jadwal baru boleh disimpan,
+     * termasuk ketika jadwal baru membuka kembali periode penilaian.
+     *
+     * Jika latihan belum ada, jadwal awal diperiksa setelah dibuat.
      */
     private function getOrCreatePractice(array $data): ModulePractice
     {
@@ -85,28 +98,12 @@ class QuestionController extends Controller
             'type' => $data['practice_type'],
         ]);
 
-        $hasAttempts = $practice->exists
-            && $practice->quizAttempts()->exists();
+        $alreadyExists = $practice->exists;
 
-        if ($practice->exists && $hasAttempts) {
-            if ($practice->type === 'assessment') {
-                $newStart = $data['start_at'] ?? null;
-                $newDeadline = $data['deadline_at'] ?? null;
-
-                $oldStart = $practice->start_at?->format('Y-m-d H:i:s');
-                $oldDeadline = $practice->deadline_at?->format('Y-m-d H:i:s');
-
-                if (
-                    $oldStart !== $newStart ||
-                    $oldDeadline !== $newDeadline
-                ) {
-                    throw ValidationException::withMessages([
-                        'deadline_at' => 'Jadwal latihan penilaian tidak dapat diubah karena sudah memiliki riwayat pengerjaan.',
-                    ]);
-                }
-            }
-
-            return $practice;
+        if ($alreadyExists) {
+            // Pemeriksaan dilakukan menggunakan jadwal lama.
+            // Histori tidak menghalangi perubahan setelah deadline.
+            $this->ensurePracticeCanManageQuestions($practice);
         }
 
         $practice->is_active = true;
@@ -121,12 +118,58 @@ class QuestionController extends Controller
 
         $practice->save();
 
+        if (!$alreadyExists) {
+            // Latihan baru tidak boleh langsung dibuat dalam periode aktif.
+            $this->ensurePracticeCanManageQuestions($practice);
+        }
+
         return $practice;
     }
 
     /**
-     * Menampilkan daftar soal.
+     * Memeriksa apakah soal memiliki histori pengerjaan.
+     *
+     * Pemeriksaan seluruh percobaan pada praktik melindungi histori
+     * lama yang belum memiliki snapshot.
      */
+    private function questionHasHistory(Question $question): bool
+    {
+        $question->loadMissing('practice');
+
+        return $question->quizAnswers()->exists()
+            || $question->attemptSnapshots()->exists()
+            || $question->practice?->quizAttempts()->exists();
+    }
+
+    /**
+     * Menyimpan pilihan jawaban untuk sebuah soal.
+     */
+    private function saveOptions(Question $question, array $data): void
+    {
+        $question->options()->delete();
+
+        foreach ($data['options'] as $label => $optionText) {
+            if ($optionText === null || trim($optionText) === '') {
+                continue;
+            }
+
+            QuestionOption::create([
+                'question_id' => $question->id,
+                'label' => $label,
+                'option_text' => $optionText,
+                'is_correct' => $label === $data['correct_option'],
+            ]);
+        }
+    }
+
+    /**
+     * Memastikan token belum pernah dipakai.
+     */
+    private function findDuplicateSubmission(string $token): ?Question
+    {
+        return Question::where('submission_token', $token)->first();
+    }
+
     public function index(Request $request)
     {
         $user = $this->currentUser();
@@ -152,6 +195,8 @@ class QuestionController extends Controller
             'options',
             'practice',
         ])
+            ->where('is_active', true)
+            ->whereNull('archived_at')
             ->when(
                 $user->role === 'pengajar',
                 function ($query) use ($user) {
@@ -177,6 +222,8 @@ class QuestionController extends Controller
                 'options',
                 'practice',
             ])
+                ->where('is_active', true)
+                ->whereNull('archived_at')
                 ->when(
                     $user->role === 'pengajar',
                     function ($query) use ($user) {
@@ -194,17 +241,17 @@ class QuestionController extends Controller
                 ->findOrFail($request->query('edit'));
         }
 
+        $submissionToken = (string) Str::uuid();
+
         return view('admin.questions.index', compact(
             'modules',
             'questions',
             'selectedModuleId',
-            'selectedQuestion'
+            'selectedQuestion',
+            'submissionToken'
         ));
     }
 
-    /**
-     * Menampilkan form tambah soal.
-     */
     public function create()
     {
         $user = $this->currentUser();
@@ -223,15 +270,34 @@ class QuestionController extends Controller
             ->orderBy('title')
             ->get();
 
-        return view('admin.questions.create', compact('modules'));
+        $submissionToken = (string) Str::uuid();
+
+        return view('admin.questions.create', compact(
+            'modules',
+            'submissionToken'
+        ));
     }
 
     /**
-     * Menyimpan soal dan lima pilihan jawaban.
+     * Menambahkan soal baru.
      */
     public function store(Request $request)
     {
         $validated = $this->validateQuestion($request);
+
+        $duplicate = $this->findDuplicateSubmission(
+            $validated['submission_token']
+        );
+
+        if ($duplicate) {
+            return $this->redirectToQuestionList(
+                $request,
+                $duplicate->module_id,
+                'Pengiriman ini sudah diproses sebelumnya.'
+            );
+        }
+
+        $moduleId = $validated['module_id'];
 
         DB::transaction(function () use ($validated) {
             $practice = $this->getOrCreatePractice($validated);
@@ -241,36 +307,32 @@ class QuestionController extends Controller
                 'module_practice_id' => $practice->id,
                 'question_text' => $validated['question_text'],
                 'explanation' => $validated['explanation'] ?? null,
+                'version_group_id' => (string) Str::uuid(),
+                'version_number' => 1,
+                'is_active' => true,
+                'submission_token' => $validated['submission_token'],
             ]);
 
-            foreach (['A', 'B', 'C', 'D', 'E'] as $label) {
-                QuestionOption::create([
-                    'question_id' => $question->id,
-                    'label' => $label,
-                    'option_text' => $validated['options'][$label],
-                    'is_correct' => $label === $validated['correct_option'],
-                ]);
-            }
+            $this->saveOptions($question, $validated);
         });
 
-        $returnModuleId = $request->input('return_module_id')
-            ?: $validated['module_id'];
-
-        return redirect()
-            ->route('admin.questions.index', [
-                'module_id' => $returnModuleId,
-            ])
-            ->with('success', 'Soal berhasil ditambahkan.');
+        return $this->redirectToQuestionList(
+            $request,
+            $moduleId,
+            'Soal berhasil ditambahkan.'
+        );
     }
 
-    /**
-     * Menampilkan form edit soal.
-     */
     public function edit(Question $question)
     {
         $user = $this->currentUser();
 
         $this->authorizeQuestionAccess($question);
+
+        abort_unless(
+            $question->is_active && !$question->archived_at,
+            404
+        );
 
         $question->load([
             'options',
@@ -296,106 +358,182 @@ class QuestionController extends Controller
     }
 
     /**
-     * Memperbarui soal dan pilihan jawaban.
+     * Memperbarui soal.
+     *
+     * Jika memiliki histori, perubahan menghasilkan versi baru.
+     * Soal lama dan histori pengerjaannya tetap dipertahankan.
      */
     public function update(Request $request, Question $question)
     {
         $this->authorizeQuestionAccess($question);
 
+        abort_unless(
+            $question->is_active && !$question->archived_at,
+            404
+        );
+
         $this->ensureQuestionCanBeModified($question);
 
         $validated = $this->validateQuestion($request);
 
-        DB::transaction(function () use ($validated, $question) {
+        $duplicate = $this->findDuplicateSubmission(
+            $validated['submission_token']
+        );
+
+        if ($duplicate) {
+            return $this->redirectToQuestionList(
+                $request,
+                $duplicate->module_id,
+                'Pengiriman perubahan ini sudah diproses sebelumnya.'
+            );
+        }
+
+        $resultModuleId = $validated['module_id'];
+
+        DB::transaction(function () use (
+            $validated,
+            $question,
+            &$resultModuleId
+        ) {
+            $question = Question::whereKey($question->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_unless(
+                $question->is_active && !$question->archived_at,
+                404
+            );
+
             $currentPractice = ModulePractice::findOrFail(
                 $question->module_practice_id
             );
 
+            // Periksa jadwal lama sebelum ada perubahan jadwal.
+            $this->ensurePracticeCanManageQuestions($currentPractice);
+
             $newPractice = $this->getOrCreatePractice($validated);
+
+            // Jangan periksa ulang jadwal baru di sini.
+            // Jadwal baru boleh membuka kembali periode penilaian.
+            // Penguncian berdasarkan jadwal baru berlaku pada request berikutnya.
 
             if (
                 $currentPractice->id !== $newPractice->id &&
                 $currentPractice->quizAttempts()->exists()
             ) {
                 throw ValidationException::withMessages([
-                    'practice_type' => 'Jenis latihan soal tidak dapat dipindahkan karena sudah memiliki riwayat pengerjaan.',
+                    'practice_type' => 'Soal tidak dapat dipindahkan karena latihan asal sudah memiliki riwayat pengerjaan.',
                 ]);
             }
 
-            $question->update([
-                'module_id' => $validated['module_id'],
-                'module_practice_id' => $newPractice->id,
-                'question_text' => $validated['question_text'],
-                'explanation' => $validated['explanation'] ?? null,
-            ]);
+            $hasHistory = $this->questionHasHistory($question);
 
-            foreach (['A', 'B', 'C', 'D', 'E'] as $label) {
-                QuestionOption::updateOrCreate(
-                    [
-                        'question_id' => $question->id,
-                        'label' => $label,
-                    ],
-                    [
-                        'option_text' => $validated['options'][$label],
-                        'is_correct' => $label === $validated['correct_option'],
-                    ]
-                );
+            if ($hasHistory) {
+                // Nonaktifkan versi lama tanpa menghapus histori.
+                $question->update([
+                    'is_active' => false,
+                ]);
+
+                $versionGroupId = $question->version_group_id
+                    ?: (string) Str::uuid();
+
+                if (!$question->version_group_id) {
+                    $question->update([
+                        'version_group_id' => $versionGroupId,
+                    ]);
+                }
+
+                $nextVersion = Question::where(
+                    'version_group_id',
+                    $versionGroupId
+                )->max('version_number') + 1;
+
+                $newQuestion = Question::create([
+                    'module_id' => $validated['module_id'],
+                    'module_practice_id' => $newPractice->id,
+                    'question_text' => $validated['question_text'],
+                    'explanation' => $validated['explanation'] ?? null,
+                    'version_group_id' => $versionGroupId,
+                    'version_number' => $nextVersion,
+                    'is_active' => true,
+                    'submission_token' => $validated['submission_token'],
+                ]);
+
+                $this->saveOptions($newQuestion, $validated);
+
+                $resultModuleId = $newQuestion->module_id;
+            } else {
+                $question->update([
+                    'module_id' => $validated['module_id'],
+                    'module_practice_id' => $newPractice->id,
+                    'question_text' => $validated['question_text'],
+                    'explanation' => $validated['explanation'] ?? null,
+                    'submission_token' => $validated['submission_token'],
+                ]);
+
+                $this->saveOptions($question, $validated);
             }
         });
 
-        $returnModuleId = $request->input('return_module_id')
-            ?: $validated['module_id'];
-
-        return redirect()
-            ->route('admin.questions.index', [
-                'module_id' => $returnModuleId,
-            ])
-            ->with('success', 'Soal berhasil diperbarui.');
+        return $this->redirectToQuestionList(
+            $request,
+            $resultModuleId,
+            'Soal berhasil diperbarui.'
+        );
     }
 
     /**
-     * Menghapus soal.
+     * Menghapus soal tanpa histori atau mengarsipkannya
+     * jika memiliki histori pengerjaan.
      */
     public function destroy(Request $request, Question $question)
     {
         $this->authorizeQuestionAccess($question);
 
+        abort_unless(
+            $question->is_active && !$question->archived_at,
+            404
+        );
+
         $this->ensureQuestionCanBeModified($question);
 
-        // Tentukan modul yang sedang difilter.
-        $returnModuleId = $request->input('return_module_id');
+        $returnModuleId = $request->input('return_module_id')
+            ?: $question->module_id;
 
-        if (
-            $question->quizAnswers()->exists() ||
-            $question->practice?->quizAttempts()->exists()
-        ) {
-            return redirect()
-                ->route(
-                    'admin.questions.index',
-                    $request->filled('return_module_id')
-                        ? ['module_id' => $returnModuleId]
-                        : []
-                )
-                ->with(
-                    'error',
-                    'Soal tidak dapat dihapus karena sudah memiliki riwayat pengerjaan.'
-                );
-        }
+        DB::transaction(function () use ($question) {
+            $question = Question::whereKey($question->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $question->delete();
+            abort_unless(
+                $question->is_active && !$question->archived_at,
+                404
+            );
+
+            $this->ensureQuestionCanBeModified($question);
+
+            if ($this->questionHasHistory($question)) {
+                $question->update([
+                    'is_active' => false,
+                    'archived_at' => now(),
+                ]);
+            } else {
+                $question->delete();
+            }
+        });
 
         return redirect()
-            ->route(
-                'admin.questions.index',
-                $request->filled('return_module_id')
-                    ? ['module_id' => $returnModuleId]
-                    : []
-            )
-            ->with('success', 'Soal berhasil dihapus.');
+            ->route('admin.questions.index', [
+                'module_id' => $returnModuleId,
+            ])
+            ->with(
+                'success',
+                'Soal berhasil dihapus atau diarsipkan sesuai riwayat pengerjaannya.'
+            );
     }
 
     /**
-     * Validasi data soal untuk tambah dan edit.
+     * Validasi tambah dan edit soal.
      */
     private function validateQuestion(Request $request): array
     {
@@ -406,15 +544,18 @@ class QuestionController extends Controller
         $moduleRule = Rule::exists('modules', 'id');
 
         if ($user->role === 'pengajar') {
-            $moduleRule->where(function ($query) use ($user) {
-                $query->where(
-                    'language_group_id',
-                    $user->language_group_id
-                );
-            });
+            $moduleRule->where(
+                'language_group_id',
+                $user->language_group_id
+            );
         }
 
-        return $request->validate([
+        $validated = $request->validate([
+            'submission_token' => [
+                'required',
+                'uuid',
+            ],
+
             'module_id' => [
                 'required',
                 'integer',
@@ -451,8 +592,9 @@ class QuestionController extends Controller
 
             'options' => [
                 'required',
-                'array',
-                'size:5',
+                'array:A,B,C,D,E,F,G,H',
+                'min:5',
+                'max:8',
             ],
 
             'options.A' => ['required', 'string', 'max:1000'],
@@ -461,10 +603,48 @@ class QuestionController extends Controller
             'options.D' => ['required', 'string', 'max:1000'],
             'options.E' => ['required', 'string', 'max:1000'],
 
+            'options.F' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'options.G' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'options.H' => ['sometimes', 'nullable', 'string', 'max:1000'],
+
             'correct_option' => [
                 'required',
-                Rule::in(['A', 'B', 'C', 'D', 'E']),
+                Rule::in(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']),
             ],
         ]);
+
+        foreach (['F', 'G', 'H'] as $label) {
+            if (
+                !isset($validated['options'][$label]) ||
+                trim($validated['options'][$label]) === ''
+            ) {
+                unset($validated['options'][$label]);
+            }
+        }
+
+        $correctOption = $validated['correct_option'];
+
+        if (!isset($validated['options'][$correctOption])) {
+            throw ValidationException::withMessages([
+                'correct_option' => 'Pilihan jawaban benar harus menunjuk opsi yang sudah diisi.',
+            ]);
+        }
+
+        return $validated;
+    }
+
+    private function redirectToQuestionList(
+        Request $request,
+        int $moduleId,
+        string $message
+    ) {
+        $returnModuleId = $request->input('return_module_id')
+            ?: $moduleId;
+
+        return redirect()
+            ->route('admin.questions.index', [
+                'module_id' => $returnModuleId,
+            ])
+            ->with('success', $message);
     }
 }

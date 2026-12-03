@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 
@@ -44,7 +43,9 @@
 
                     <div class="admin-profile-info">
                         <span>{{ auth()->user()->name }}</span>
-                        <small>Admin</small>
+                        <small>
+                            {{ auth()->user()->role === 'admin' ? 'Administrator' : 'Pengajar' }}
+                        </small>
                     </div>
 
                 </div>

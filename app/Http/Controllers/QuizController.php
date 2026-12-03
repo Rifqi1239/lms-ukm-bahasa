@@ -6,6 +6,7 @@ use App\Models\Module;
 use App\Models\ModulePractice;
 use App\Models\Question;
 use App\Models\QuizAttempt;
+use App\Models\QuizAttemptQuestion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ class QuizController extends Controller
     /**
      * Memulai latihan mandiri atau latihan penilaian.
      *
-     * Jenis latihan ditentukan melalui query parameter:
+     * Jenis latihan:
      * ?type=independent
      * ?type=assessment
      */
@@ -31,7 +32,6 @@ class QuizController extends Controller
             'type' => ['nullable', 'in:independent,assessment'],
         ]);
 
-        // Jika tidak ada parameter type, gunakan latihan mandiri.
         $type = $validated['type'] ?? 'independent';
 
         $practice = ModulePractice::where('module_id', $module->id)
@@ -44,7 +44,7 @@ class QuizController extends Controller
                 ->with('info', 'Jenis latihan ini belum tersedia.');
         }
 
-        // Periksa jadwal khusus untuk latihan penilaian.
+        // Pemeriksaan jadwal latihan penilaian.
         if ($type === 'assessment') {
             if (!$practice->start_at || !$practice->deadline_at) {
                 return redirect()
@@ -59,11 +59,12 @@ class QuizController extends Controller
             }
 
             if (now()->greaterThanOrEqualTo($practice->deadline_at)) {
-                // Tandai percobaan yang belum selesai sebagai kedaluwarsa.
                 QuizAttempt::where('user_id', $user->id)
                     ->where('module_practice_id', $practice->id)
                     ->where('status', 'in_progress')
-                    ->update(['status' => 'expired']);
+                    ->update([
+                        'status' => 'expired',
+                    ]);
 
                 return redirect()
                     ->route('modules.read', $module)
@@ -71,17 +72,7 @@ class QuizController extends Controller
             }
         }
 
-        $questionIds = $practice->questions()
-            ->orderBy('id')
-            ->pluck('id');
-
-        if ($questionIds->isEmpty()) {
-            return redirect()
-                ->route('modules.read', $module)
-                ->with('info', 'Latihan ini belum memiliki soal.');
-        }
-
-        // Cari percobaan yang masih berlangsung untuk jenis latihan ini.
+        // Cari percobaan yang masih berlangsung.
         $attempt = QuizAttempt::where('user_id', $user->id)
             ->where('module_id', $module->id)
             ->where('module_practice_id', $practice->id)
@@ -90,20 +81,90 @@ class QuizController extends Controller
             ->latest('id')
             ->first();
 
-        if (!$attempt) {
-            $attempt = QuizAttempt::create([
-                'user_id' => $user->id,
-                'module_id' => $module->id,
-                'module_practice_id' => $practice->id,
-                'score' => 0,
-                'total_questions' => $questionIds->count(),
-                'started_at' => now(),
-                'status' => 'in_progress',
-            ]);
+        if ($attempt) {
+            // Percobaan lama yang belum memiliki snapshot tidak boleh
+            // dilanjutkan menggunakan kumpulan soal terbaru.
+            if (!$attempt->questionSnapshots()->exists()) {
+                return redirect()
+                    ->route('modules.read', $module)
+                    ->with(
+                        'info',
+                        'Percobaan sebelumnya belum memiliki salinan soal. Demi menjaga keutuhan riwayat, percobaan tersebut tidak dapat dilanjutkan.'
+                    );
+            }
+
+            $questionIds = $attempt->questionSnapshots()
+                ->orderBy('id')
+                ->pluck('question_id');
+
         } else {
-            $attempt->update([
-                'total_questions' => $questionIds->count(),
-            ]);
+            // Hanya soal aktif dan tidak diarsipkan yang masuk
+            // ke dalam pengerjaan baru.
+            $questions = Question::with('options')
+                ->where('module_practice_id', $practice->id)
+                ->where('is_active', true)
+                ->whereNull('archived_at')
+                ->orderBy('id')
+                ->get();
+
+            if ($questions->isEmpty()) {
+                return redirect()
+                    ->route('modules.read', $module)
+                    ->with('info', 'Latihan ini belum memiliki soal.');
+            }
+
+            $attempt = DB::transaction(function () use (
+                $user,
+                $module,
+                $practice,
+                $questions
+            ) {
+                $newAttempt = QuizAttempt::create([
+                    'user_id' => $user->id,
+                    'module_id' => $module->id,
+                    'module_practice_id' => $practice->id,
+                    'score' => 0,
+                    'total_questions' => $questions->count(),
+                    'started_at' => now(),
+                    'status' => 'in_progress',
+                ]);
+
+                // Simpan snapshot pertanyaan dan seluruh opsi.
+                foreach ($questions as $question) {
+                    $options = $question->options
+                        ->sortBy('label')
+                        ->map(function ($option) {
+                            return [
+                                'id' => (int) $option->id,
+                                'label' => $option->label,
+                                'option_text' => $option->option_text,
+                                'is_correct' => (bool) $option->is_correct,
+                            ];
+                        })
+                        ->values()
+                        ->all();
+
+                    QuizAttemptQuestion::create([
+                        'quiz_attempt_id' => $newAttempt->id,
+                        'question_id' => $question->id,
+                        'question_text' => $question->question_text,
+                        'explanation' => $question->explanation,
+                        'options' => $options,
+                    ]);
+                }
+
+                return $newAttempt;
+            });
+
+            $questionIds = $attempt->questionSnapshots()
+                ->orderBy('id')
+                ->pluck('question_id');
+        }
+
+        if ($questionIds->isEmpty()) {
+            return redirect()
+                ->route('modules.read', $module)
+                ->with('info', 'Salinan soal untuk latihan ini tidak tersedia.');
         }
 
         // Cari soal pertama yang belum dijawab.
@@ -116,7 +177,6 @@ class QuizController extends Controller
             fn ($id) => !$answeredQuestionIds->contains($id)
         );
 
-        // Jika semua sudah dijawab, buka soal pertama.
         $questionId = $nextQuestionId ?? $questionIds->first();
 
         return redirect()->route('quiz.show', [
@@ -126,14 +186,47 @@ class QuizController extends Controller
     }
 
     /**
-     * Menampilkan hasil latihan dan pembahasan setiap soal.
+     * Mengubah snapshot menjadi objek soal agar tetap kompatibel
+     * dengan tampilan quiz.show dan quiz.result.
+     */
+    private function buildSnapshotQuestions(QuizAttempt $attempt)
+    {
+        return $attempt->questionSnapshots()
+            ->orderBy('id')
+            ->get()
+            ->map(function (QuizAttemptQuestion $snapshot) {
+                $question = new Question();
+
+                $question->id = $snapshot->question_id;
+                $question->question_text = $snapshot->question_text;
+                $question->explanation = $snapshot->explanation;
+
+                $options = collect($snapshot->options ?? [])
+                    ->map(function ($option) {
+                        return (object) [
+                            'id' => $option['id'],
+                            'label' => $option['label'],
+                            'option_text' => $option['option_text'],
+                            'is_correct' => (bool) $option['is_correct'],
+                        ];
+                    });
+
+                $question->setRelation('options', $options);
+
+                return $question;
+            });
+    }
+
+    /**
+     * Menampilkan hasil latihan dan pembahasan.
      */
     public function result(QuizAttempt $attempt): View
     {
         $this->authorizeAttempt($attempt);
 
         abort_if(
-            $attempt->status !== 'completed' || $attempt->completed_at === null,
+            $attempt->status !== 'completed' ||
+                $attempt->completed_at === null,
             403,
             'Hasil latihan ini belum tersedia.'
         );
@@ -143,10 +236,17 @@ class QuizController extends Controller
 
         abort_unless($practice, 404, 'Jenis latihan tidak ditemukan.');
 
-        $questions = $practice->questions()
-            ->with('options')
-            ->orderBy('id')
-            ->get();
+        if ($attempt->questionSnapshots()->exists()) {
+            // Hasil baru menggunakan snapshot asli.
+            $questions = $this->buildSnapshotQuestions($attempt);
+        } else {
+            // Kompatibilitas untuk hasil lama sebelum fitur snapshot.
+            // Data historis persisnya tidak dapat direkonstruksi.
+            $questions = $practice->questions()
+                ->with('options')
+                ->orderBy('id')
+                ->get();
+        }
 
         $answers = $attempt->answers()
             ->whereIn('question_id', $questions->pluck('id'))
@@ -190,7 +290,7 @@ class QuizController extends Controller
     }
 
     /**
-     * Menampilkan soal latihan.
+     * Menampilkan soal berdasarkan snapshot percobaan.
      */
     public function show(Request $request, QuizAttempt $attempt): View
     {
@@ -202,12 +302,13 @@ class QuizController extends Controller
 
         abort_unless($practice, 404, 'Jenis latihan tidak ditemukan.');
 
-        $questions = $practice->questions()
-            ->with('options')
-            ->orderBy('id')
-            ->get();
+        $questions = $this->buildSnapshotQuestions($attempt);
 
-        abort_if($questions->isEmpty(), 404, 'Soal latihan tidak tersedia.');
+        abort_if(
+            $questions->isEmpty(),
+            403,
+            'Salinan soal untuk percobaan ini tidak tersedia. Percobaan tidak dapat dilanjutkan.'
+        );
 
         $questionId = $request->query('question');
 
@@ -218,7 +319,7 @@ class QuizController extends Controller
         abort_if(
             !$currentQuestion,
             404,
-            'Soal tidak ditemukan dalam latihan ini.'
+            'Soal tidak ditemukan dalam percobaan ini.'
         );
 
         $answers = $attempt->answers()
@@ -242,7 +343,7 @@ class QuizController extends Controller
     }
 
     /**
-     * Menyimpan jawaban satu soal.
+     * Menyimpan jawaban berdasarkan pilihan dalam snapshot.
      */
     public function saveAnswer(Request $request, QuizAttempt $attempt)
     {
@@ -254,19 +355,22 @@ class QuizController extends Controller
             'selected_option_id' => ['required', 'integer'],
         ]);
 
-        $practice = $attempt->practice;
+        $snapshot = $attempt->questionSnapshots()
+            ->where('question_id', $validated['question_id'])
+            ->first();
 
-        abort_unless($practice, 404, 'Jenis latihan tidak ditemukan.');
+        if (!$snapshot) {
+            throw ValidationException::withMessages([
+                'question_id' => 'Soal tidak termasuk dalam percobaan ini.',
+            ]);
+        }
 
-        // Soal harus berasal dari jenis latihan yang sedang dikerjakan.
-        $question = $practice->questions()
-            ->whereKey($validated['question_id'])
-            ->firstOrFail();
+        $options = collect($snapshot->options ?? []);
 
-        // Opsi harus benar-benar milik soal tersebut.
-        $optionExists = $question->options()
-            ->whereKey($validated['selected_option_id'])
-            ->exists();
+        $optionExists = $options->contains(
+            fn ($option) =>
+                (int) $option['id'] === (int) $validated['selected_option_id']
+        );
 
         if (!$optionExists) {
             throw ValidationException::withMessages([
@@ -275,7 +379,9 @@ class QuizController extends Controller
         }
 
         $attempt->answers()->updateOrCreate(
-            ['question_id' => $question->id],
+            [
+                'question_id' => $snapshot->question_id,
+            ],
             [
                 'selected_option_id' => $validated['selected_option_id'],
                 'answered_at' => now(),
@@ -286,7 +392,7 @@ class QuizController extends Controller
     }
 
     /**
-     * Mengakhiri latihan dan menghitung nilai di server.
+     * Mengakhiri latihan dan menghitung nilai berdasarkan snapshot.
      */
     public function submit(QuizAttempt $attempt)
     {
@@ -331,32 +437,41 @@ class QuizController extends Controller
                 }
             }
 
-            $questions = $practice->questions()
-                ->with('options')
+            $snapshots = $lockedAttempt->questionSnapshots()
                 ->orderBy('id')
                 ->get();
 
-            if ($questions->isEmpty()) {
-                return ['status' => 'no_questions'];
+            if ($snapshots->isEmpty()) {
+                return ['status' => 'no_snapshots'];
             }
 
             $answers = $lockedAttempt->answers()
-                ->whereIn('question_id', $questions->pluck('id'))
+                ->whereIn('question_id', $snapshots->pluck('question_id'))
                 ->get()
                 ->keyBy('question_id');
 
             $correctCount = 0;
 
-            foreach ($questions as $question) {
-                $answer = $answers->get($question->id);
+            foreach ($snapshots as $snapshot) {
+                $answer = $answers->get($snapshot->question_id);
 
-                $isCorrect = $answer !== null
-                    && $answer->selected_option_id !== null
-                    && $question->options->contains(
+                $isCorrect = false;
+
+                if (
+                    $answer &&
+                    $answer->selected_option_id !== null
+                ) {
+                    $options = collect($snapshot->options ?? []);
+
+                    $selectedOption = $options->first(
                         fn ($option) =>
-                            (int) $option->id === (int) $answer->selected_option_id
-                            && (bool) $option->is_correct
+                            (int) $option['id'] ===
+                            (int) $answer->selected_option_id
                     );
+
+                    $isCorrect = $selectedOption !== null
+                        && (bool) $selectedOption['is_correct'];
+                }
 
                 if ($answer) {
                     $answer->update([
@@ -369,9 +484,11 @@ class QuizController extends Controller
                 }
             }
 
+            $totalQuestions = $snapshots->count();
+
             $lockedAttempt->update([
                 'score' => $correctCount,
-                'total_questions' => $questions->count(),
+                'total_questions' => $totalQuestions,
                 'completed_at' => now(),
                 'status' => 'completed',
             ]);
@@ -379,18 +496,30 @@ class QuizController extends Controller
             return [
                 'status' => 'completed',
                 'score' => $correctCount,
-                'total' => $questions->count(),
+                'total' => $totalQuestions,
             ];
         });
 
         if ($result['status'] === 'expired') {
             return redirect()
                 ->route('modules.read', $attempt->module)
-                ->with('info', 'Waktu latihan penilaian sudah berakhir. Percobaan ini tidak dihitung.');
+                ->with(
+                    'info',
+                    'Waktu latihan penilaian sudah berakhir. Percobaan ini tidak dihitung.'
+                );
         }
 
         if ($result['status'] === 'already_finished') {
             return redirect()->route('quiz.result', $attempt);
+        }
+
+        if ($result['status'] === 'no_snapshots') {
+            return redirect()
+                ->route('modules.read', $attempt->module)
+                ->with(
+                    'info',
+                    'Salinan soal untuk percobaan ini tidak tersedia. Percobaan tidak dapat diselesaikan.'
+                );
         }
 
         if ($result['status'] === 'no_questions') {
@@ -441,12 +570,14 @@ class QuizController extends Controller
 
     /**
      * Memastikan percobaan masih boleh dilanjutkan.
+     *
      * Jika deadline penilaian sudah lewat, tandai sebagai expired.
      */
     private function ensureAttemptCanContinue(QuizAttempt $attempt): void
     {
         abort_if(
-            $attempt->status !== 'in_progress' || $attempt->completed_at !== null,
+            $attempt->status !== 'in_progress' ||
+                $attempt->completed_at !== null,
             403,
             'Latihan ini sudah selesai atau tidak dapat dilanjutkan.'
         );

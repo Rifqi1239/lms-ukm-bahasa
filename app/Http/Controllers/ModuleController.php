@@ -12,15 +12,26 @@ use Illuminate\Support\Facades\Auth;
 
 class ModuleController extends Controller
 {
+    /**
+     * Menampilkan daftar modul berdasarkan kelompok bahasa pengguna.
+     */
     public function index(Request $request): View
     {
         $user = $request->user();
+
+        // Hanya menghitung soal aktif yang belum diarsipkan.
+        $activeQuestions = function ($query) {
+            $query->where('is_active', true)
+                ->whereNull('archived_at');
+        };
 
         $modules = Module::where(
             'language_group_id',
             $user->language_group_id
         )
-            ->withCount('questions');
+            ->withCount([
+                'questions as questions_count' => $activeQuestions,
+            ]);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -31,10 +42,11 @@ class ModuleController extends Controller
             });
         }
 
+        // Filter berdasarkan jumlah soal aktif.
         if ($request->filter === 'exercise') {
-            $modules->has('questions');
+            $modules->whereHas('questions', $activeQuestions);
         } elseif ($request->filter === 'no-exercise') {
-            $modules->doesntHave('questions');
+            $modules->whereDoesntHave('questions', $activeQuestions);
         }
 
         if ($request->sort === 'oldest') {
@@ -67,14 +79,18 @@ class ModuleController extends Controller
             abort(403, 'Kamu tidak memiliki akses ke modul ini.');
         }
 
-        // Ambil informasi kelompok bahasa dan kedua jenis latihan.
+        // Ambil kelompok bahasa dan latihan beserta jumlah soal aktifnya.
         $module->load([
             'languageGroup',
-            'practices',
+            'practices' => function ($query) {
+                $query->withCount([
+                    'questions as active_questions_count' => function ($questionQuery) {
+                        $questionQuery->where('is_active', true)
+                            ->whereNull('archived_at');
+                    },
+                ]);
+            },
         ]);
-
-        // Hitung jumlah seluruh soal dalam modul.
-        $module->loadCount('questions');
 
         return view('modules.show', compact('module'));
     }

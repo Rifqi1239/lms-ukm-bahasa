@@ -49,4 +49,9 @@ class QuizAttempt extends Model
     {
         return $this->hasMany(QuizAnswer::class);
     }
+
+    public function questionSnapshots(): HasMany
+    {
+        return $this->hasMany(QuizAttemptQuestion::class);
+    }
 }

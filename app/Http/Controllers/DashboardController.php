@@ -13,16 +13,22 @@ class DashboardController extends Controller
     {
         $user = $request->user();
 
-        // Modul terbaru sesuai kelompok bahasa pengguna
+        // Modul terbaru sesuai kelompok bahasa pengguna.
+        // Hanya menghitung soal aktif yang belum diarsipkan.
         $modules = Module::query()
             ->where('language_group_id', $user->language_group_id)
             ->with('languageGroup')
-            ->withCount('questions')
+            ->withCount([
+                'questions as questions_count' => function ($query) {
+                    $query->where('is_active', true)
+                        ->whereNull('archived_at');
+                },
+            ])
             ->latest()
             ->take(3)
             ->get();
 
-        // Progres membaca terakhir milik pengguna
+        // Progres membaca terakhir milik pengguna.
         $continueProgress = ReadingProgress::query()
             ->with('module.languageGroup')
             ->where('user_id', $user->id)
