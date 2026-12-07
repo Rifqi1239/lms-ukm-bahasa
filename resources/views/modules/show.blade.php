@@ -10,6 +10,78 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const countdown = document.getElementById('assessment-countdown');
+
+        if (!countdown) {
+            return;
+        }
+
+        const label = document.getElementById('countdown-label');
+        const value = document.getElementById('countdown-value');
+
+        const startTime = Number(countdown.dataset.start) * 1000;
+        const deadlineTime = Number(countdown.dataset.deadline) * 1000;
+        const serverTime = Number(countdown.dataset.serverNow) * 1000;
+
+        // Menyesuaikan waktu browser dengan waktu server Laravel.
+        const serverOffset = serverTime - Date.now();
+
+        function formatCountdown(milliseconds) {
+            const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+
+            const days = Math.floor(totalSeconds / 86400);
+            const hours = Math.floor((totalSeconds % 86400) / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+
+            return (
+                String(days).padStart(2, '0') + ' hari ' +
+                String(hours).padStart(2, '0') + ':' +
+                String(minutes).padStart(2, '0') + ':' +
+                String(seconds).padStart(2, '0')
+            );
+        }
+
+        function updateCountdown() {
+            const currentTime = Date.now() + serverOffset;
+
+            if (currentTime < startTime) {
+                label.textContent = 'Penilaian dimulai dalam';
+                value.textContent = formatCountdown(startTime - currentTime);
+                value.style.color = '#2563eb';
+                return;
+            }
+
+            if (currentTime < deadlineTime) {
+                const remainingTime = deadlineTime - currentTime;
+
+                label.textContent = 'Sisa waktu penilaian';
+                value.textContent = formatCountdown(remainingTime);
+
+                // Hijau jika lebih dari 1 jam, merah jika 1 jam atau kurang.
+                if (remainingTime > 60 * 60 * 1000) {
+                    value.style.color = '#16a34a';
+                } else {
+                    value.style.color = '#dc2626';
+                }
+
+                return;
+            }
+
+            label.textContent = 'Status penilaian';
+            value.textContent = 'Waktu telah berakhir';
+            value.style.color = '#dc2626';
+        }
+
+        updateCountdown();
+
+        setInterval(updateCountdown, 1000);
+    });
+</script>
+
 <body class="lms-page">
 
     @php
@@ -309,6 +381,25 @@
                                         : 'Belum ditentukan' }}
                             </strong>
                         </div>
+
+                        @if ($assessmentPractice->start_at && $assessmentPractice->deadline_at)
+                        <div
+                            id="assessment-countdown"
+                            class="module-practice-info"
+                            data-start="{{ $assessmentPractice->start_at->timestamp }}"
+                            data-deadline="{{ $assessmentPractice->deadline_at->timestamp }}"
+                            data-server-now="{{ now()->timestamp }}"
+                            style="display: block;">
+
+                            <span id="countdown-label">Sisa waktu penilaian</span>
+
+                            <strong
+                                id="countdown-value"
+                                style="display: block; font-size: 20px; margin-top: 6px; font-variant-numeric: tabular-nums;">
+                                Menghitung waktu...
+                            </strong>
+                        </div>
+                        @endif
 
                         <div class="module-practice-footer">
 
