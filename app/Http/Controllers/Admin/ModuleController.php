@@ -47,7 +47,7 @@ class ModuleController extends Controller
 
             abort_unless(
                 (int) $module->getAttribute('language_group_id') ===
-                (int) $user->getAttribute('language_group_id'),
+                    (int) $user->getAttribute('language_group_id'),
                 403,
                 'Anda tidak memiliki akses ke modul ini.'
             );
@@ -177,7 +177,14 @@ class ModuleController extends Controller
         $coverPath = null;
 
         try {
-            if ($validated['cover_mode'] === 'upload') {
+            /*
+             * Simpan cover jika tersedia.
+             *
+             * Berlaku untuk:
+             * - Cover yang diunggah pengguna.
+             * - Cover otomatis yang dihasilkan dari PDF oleh JavaScript.
+             */
+            if ($request->hasFile('cover_image')) {
                 $coverPath = $request->file('cover_image')
                     ->store('modules/covers', 'public');
 
@@ -247,14 +254,15 @@ class ModuleController extends Controller
 
         $pdfPath = $module->getAttribute('pdf_file');
 
+        $disk = Storage::disk('public');
+
         abort_unless(
-            $pdfPath &&
-            Storage::disk('public')->exists($pdfPath),
+            $pdfPath && $disk->exists($pdfPath),
             404,
             'File PDF modul tidak ditemukan.'
         );
 
-        $stream = Storage::disk('public')->readStream($pdfPath);
+        $stream = $disk->readStream($pdfPath);
 
         abort_unless(
             is_resource($stream),
@@ -276,6 +284,31 @@ class ModuleController extends Controller
                 'Expires' => '0',
             ]
         );
+    }
+
+    /**
+     * Menampilkan gambar sampul melalui route Laravel.
+     */
+    public function cover(Module $module)
+    {
+        $this->authorizeModuleAccess($module);
+
+        $coverPath = $module->getAttribute('cover_image');
+
+        abort_unless(
+            $coverPath && Storage::disk('public')->exists($coverPath),
+            404,
+            'File sampul modul tidak ditemukan.'
+        );
+
+        $absolutePath = Storage::disk('public')->path($coverPath);
+
+        return response()->file($absolutePath, [
+            'Content-Type' => Storage::disk('public')->mimeType($coverPath),
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ]);
     }
 
     /**
@@ -316,9 +349,12 @@ class ModuleController extends Controller
                 'in:automatic,upload',
             ],
 
+            /*
+             * Cover pada halaman edit bersifat opsional.
+             * Jika tidak ada file baru, cover lama dipertahankan.
+             */
             'cover_image' => [
                 'nullable',
-                'required_if:cover_mode,automatic',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:2048',
@@ -344,7 +380,7 @@ class ModuleController extends Controller
         ];
 
         try {
-            // Simpan PDF baru jika admin mengunggahnya.
+            // Simpan PDF baru jika admin atau pengajar mengunggahnya.
             if ($pdfReplaced) {
                 $newPdfPath = $request->file('pdf_file')
                     ->store('modules/pdfs', 'public');
@@ -356,7 +392,11 @@ class ModuleController extends Controller
                 $data['pdf_file'] = $newPdfPath;
             }
 
-            // Simpan cover baru jika ada unggahan.
+            /*
+             * Simpan cover baru jika tersedia.
+             *
+             * Jika tidak ada file cover baru, cover lama tidak diubah.
+             */
             if ($request->hasFile('cover_image')) {
                 $newCoverPath = $request->file('cover_image')
                     ->store('modules/covers', 'public');

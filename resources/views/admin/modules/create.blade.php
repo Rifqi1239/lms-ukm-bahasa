@@ -12,7 +12,7 @@
     }
 
     .module-form-heading {
-        margin-bottom: 18px;
+        margin-bottom: 20px;
     }
 
     .module-form-heading h1 {
@@ -22,30 +22,37 @@
         font-weight: 700;
     }
 
+    .module-form-heading p {
+        margin: 7px 0 0;
+        color: #6b7280;
+        font-size: 13px;
+    }
+
     .module-form-card {
         padding: 24px;
         border: 1px solid #d1d5db;
-        border-radius: 7px;
+        border-radius: 8px;
         background: #fff;
     }
 
     .module-form-group {
-        margin-bottom: 18px;
+        margin-bottom: 22px;
     }
 
-    .module-form-group label,
+    .module-form-group > label,
     .module-cover-label {
         display: block;
-        margin-bottom: 6px;
-        color: #4b5563;
-        font-size: 12px;
+        margin-bottom: 8px;
+        color: #374151;
+        font-size: 13px;
+        font-weight: 600;
     }
 
     .module-form-control {
         display: block;
         width: 100%;
         box-sizing: border-box;
-        padding: 10px 12px;
+        padding: 11px 12px;
         border: 1px solid #cbd5e1;
         border-radius: 6px;
         background: #fff;
@@ -73,44 +80,120 @@
         max-width: 360px;
     }
 
+    /* AREA UNGGAH FILE */
+
     .module-upload-box {
-        padding: 22px 16px;
-        border: 1px dashed #cbd5e1;
-        border-radius: 6px;
-        background: #f9fafb;
+        padding: 26px 18px;
+        border: 1.5px dashed #94a3b8;
+        border-radius: 9px;
+        background: #f8fafc;
         text-align: center;
+        transition: .2s ease;
     }
 
-    .module-upload-box p {
-        margin: 0 0 10px;
-        color: #6b7280;
-        font-size: 13px;
+    .module-upload-box:hover {
+        border-color: #475569;
+        background: #f1f5f9;
+    }
+
+    .module-upload-icon {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        width: 48px;
+        height: 48px;
+        margin: 0 auto 12px;
+        border-radius: 50%;
+        background: #e2e8f0;
+        color: #475569;
+        font-size: 23px;
+    }
+
+    .module-upload-title {
+        margin: 0 0 6px;
+        color: #1f2937;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .module-upload-description {
+        margin: 0 0 15px;
+        color: #64748b;
+        font-size: 12px;
     }
 
     .module-file-input {
-        display: block;
-        width: 100%;
-        max-width: 360px;
-        margin: 0 auto;
-        color: #4b5563;
-        font-size: 12px;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
     }
+
+    .module-file-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 9px 17px;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        background: #475569;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: .2s ease;
+    }
+
+    .module-file-button:hover {
+        background: #334155;
+    }
+
+    .module-file-button:focus-within {
+        outline: 2px solid #64748b;
+        outline-offset: 3px;
+    }
+
+    .module-file-name {
+        margin: 12px 0 0;
+        color: #475569;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .module-file-name.selected {
+        color: #166534;
+        font-weight: 600;
+    }
+
+    /* PILIHAN SAMPUL */
 
     .module-cover-options {
         display: flex;
         flex-wrap: wrap;
-        gap: 24px;
-        margin-top: 10px;
+        gap: 12px;
+        margin-top: 12px;
     }
 
     .module-cover-options label {
         display: flex;
         align-items: center;
-        gap: 7px;
-        margin: 0;
-        color: #4b5563;
+        gap: 8px;
+        padding: 11px 14px;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        color: #475569;
         font-size: 12px;
         cursor: pointer;
+        transition: .2s ease;
+    }
+
+    .module-cover-options label:has(input:checked) {
+        border-color: #64748b;
+        background: #f1f5f9;
+        color: #1f2937;
     }
 
     .module-cover-options input {
@@ -118,27 +201,42 @@
     }
 
     .module-cover-upload {
-        margin-top: 14px;
+        margin-top: 16px;
     }
 
     .module-cover-upload[hidden] {
         display: none;
     }
 
+    .module-cover-upload .module-upload-box {
+        padding: 22px 16px;
+    }
+
+    .module-upload-note {
+        display: block;
+        margin-top: 10px;
+        color: #64748b;
+        font-size: 11px;
+    }
+
+    /* TOMBOL FORM */
+
     .module-form-actions {
         display: flex;
         justify-content: flex-end;
         flex-wrap: wrap;
         gap: 10px;
-        margin-top: 24px;
+        margin-top: 28px;
+        padding-top: 20px;
+        border-top: 1px solid #e5e7eb;
     }
 
     .module-button {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 92px;
-        padding: 10px 16px;
+        min-width: 100px;
+        padding: 10px 17px;
         border: 1px solid #9ca3af;
         border-radius: 6px;
         background: #fff;
@@ -159,7 +257,7 @@
     }
 
     .module-form-error {
-        margin-top: 5px;
+        margin-top: 6px;
         color: #dc2626;
         font-size: 12px;
     }
@@ -184,7 +282,20 @@
 
         .module-cover-options {
             flex-direction: column;
-            gap: 12px;
+        }
+
+        .module-cover-options label {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .module-form-actions {
+            flex-direction: column-reverse;
+        }
+
+        .module-form-actions .module-button {
+            width: 100%;
+            box-sizing: border-box;
         }
     }
 </style>
@@ -196,6 +307,7 @@
 
     <div class="module-form-heading">
         <h1>Unggah Modul Baru</h1>
+        <p>Lengkapi informasi modul dan unggah file pembelajaran.</p>
     </div>
 
     @if ($errors->any())
@@ -220,14 +332,14 @@
 
         <!-- JUDUL MODUL -->
         <div class="module-form-group">
-            <label for="title">Judul modul</label>
+            <label for="title">Judul Modul</label>
 
             <input
                 type="text"
                 id="title"
                 name="title"
                 class="module-form-control"
-                placeholder="Judul modul"
+                placeholder="Masukkan judul modul"
                 value="{{ old('title') }}"
                 required
                 maxlength="255">
@@ -245,7 +357,7 @@
                 id="description"
                 name="description"
                 class="module-form-control"
-                placeholder="Ringkasan singkat isi modul..."
+                placeholder="Tuliskan ringkasan singkat isi modul..."
                 rows="4">{{ old('description') }}</textarea>
 
             @error('description')
@@ -255,7 +367,7 @@
 
         <!-- KELOMPOK BAHASA -->
         <div class="module-form-group">
-            <label for="language_group_id">Kelompok bahasa</label>
+            <label for="language_group_id">Kelompok Bahasa</label>
 
             <select
                 id="language_group_id"
@@ -287,10 +399,23 @@
 
         <!-- FILE PDF -->
         <div class="module-form-group">
-            <label for="pdf_file">File modul (PDF)</label>
+            <label>File Modul (PDF)</label>
 
             <div class="module-upload-box">
-                <p>Tarik file PDF ke sini atau pilih file</p>
+
+                <div class="module-upload-icon">📄</div>
+
+                <p class="module-upload-title">
+                    Unggah file PDF modul
+                </p>
+
+                <p class="module-upload-description">
+                    Pilih file PDF dari perangkat kamu untuk dijadikan materi pembelajaran.
+                </p>
+
+                <label for="pdf_file" class="module-file-button">
+                    Pilih File PDF
+                </label>
 
                 <input
                     type="file"
@@ -299,7 +424,16 @@
                     class="module-file-input"
                     accept=".pdf,application/pdf"
                     required>
+
+                <p id="pdf-file-name" class="module-file-name">
+                    Belum ada file yang dipilih
+                </p>
+
             </div>
+
+            <small class="module-upload-note">
+                Format file yang didukung: PDF.
+            </small>
 
             @error('pdf_file')
                 <div class="module-form-error">{{ $message }}</div>
@@ -309,7 +443,7 @@
         <!-- PILIHAN SAMPUL -->
         <div class="module-form-group">
 
-            <span class="module-cover-label">Sampul</span>
+            <span class="module-cover-label">Sampul Modul</span>
 
             <div class="module-cover-options">
 
@@ -330,7 +464,7 @@
                         value="upload"
                         @checked(old('cover_mode') === 'upload')>
 
-                    Unggah sampul sendiri
+                    Unggah gambar sampul sendiri
                 </label>
 
             </div>
@@ -340,18 +474,38 @@
                 class="module-cover-upload"
                 @if (old('cover_mode', 'automatic') !== 'upload') hidden @endif>
 
-                <label for="cover_image">Pilih gambar sampul</label>
+                <div class="module-upload-box">
 
-                <input
-                    type="file"
-                    id="cover_image"
-                    name="cover_image"
-                    class="module-file-input"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    @required(old('cover_mode') === 'upload')>
+                    <div class="module-upload-icon">🖼️</div>
 
-                <small style="display:block;margin-top:6px;color:#6b7280;">
-                    Format JPG, PNG, atau WEBP. Maksimal 2 MB.
+                    <p class="module-upload-title">
+                        Tambahkan gambar sampul modul
+                    </p>
+
+                    <p class="module-upload-description">
+                        Pilih gambar yang akan digunakan sebagai sampul modul.
+                    </p>
+
+                    <label for="cover_image" class="module-file-button">
+                        Pilih Gambar Sampul
+                    </label>
+
+                    <input
+                        type="file"
+                        id="cover_image"
+                        name="cover_image"
+                        class="module-file-input"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                        @required(old('cover_mode') === 'upload')>
+
+                    <p id="cover-file-name" class="module-file-name">
+                        Belum ada gambar yang dipilih
+                    </p>
+
+                </div>
+
+                <small class="module-upload-note">
+                    Format JPG, JPEG, PNG, atau WEBP. Maksimal 2 MB.
                 </small>
 
                 @error('cover_image')
@@ -397,6 +551,36 @@
 
     const coverInput = document.getElementById('cover_image');
 
+    const pdfInput = document.getElementById('pdf_file');
+    const pdfFileName = document.getElementById('pdf-file-name');
+    const coverFileName = document.getElementById('cover-file-name');
+
+    function updateFileName(input, display, emptyText) {
+        if (input.files && input.files.length > 0) {
+            display.textContent = '✓ ' + input.files[0].name;
+            display.classList.add('selected');
+        } else {
+            display.textContent = emptyText;
+            display.classList.remove('selected');
+        }
+    }
+
+    pdfInput.addEventListener('change', function () {
+        updateFileName(
+            pdfInput,
+            pdfFileName,
+            'Belum ada file yang dipilih'
+        );
+    });
+
+    coverInput.addEventListener('change', function () {
+        updateFileName(
+            coverInput,
+            coverFileName,
+            'Belum ada gambar yang dipilih'
+        );
+    });
+
     function updateCoverInput() {
         const selected = document.querySelector(
             'input[name="cover_mode"]:checked'
@@ -409,10 +593,16 @@
 
         if (!uploadSelected) {
             coverInput.value = '';
+
+            updateFileName(
+                coverInput,
+                coverFileName,
+                'Belum ada gambar yang dipilih'
+            );
         }
     }
 
-    coverRadios.forEach(function(radio) {
+    coverRadios.forEach(function (radio) {
         radio.addEventListener('change', updateCoverInput);
     });
 

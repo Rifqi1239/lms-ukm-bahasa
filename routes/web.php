@@ -63,7 +63,6 @@ Route::middleware('auth')->group(function () {
         DashboardController::class,
         'index'
     ])->name('dashboard');
-
 });
 
 
@@ -130,7 +129,6 @@ Route::middleware(['auth', 'role:admin'])
             MemberController::class,
             'destroy'
         ])->name('members.destroy');
-
     });
 
 
@@ -175,7 +173,6 @@ Route::middleware(['auth', 'role:admin'])
             LanguageGroupController::class,
             'toggleStatus'
         ])->name('language-groups.toggle-status');
-
     });
 
 
@@ -217,6 +214,11 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             'pdf'
         ])->name('modules.pdf');
 
+        Route::get('/modules/{module}/cover', [
+            \App\Http\Controllers\Admin\ModuleController::class,
+            'cover'
+        ])->name('modules.cover');
+
         Route::put('/modules/{module}', [
             AdminModuleController::class,
             'update'
@@ -226,7 +228,6 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             AdminModuleController::class,
             'destroy'
         ])->name('modules.destroy');
-
     });
 
 
@@ -272,7 +273,6 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             QuestionController::class,
             'destroy'
         ])->name('questions.destroy');
-
     });
 
 
@@ -312,7 +312,6 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             FinalGradeController::class,
             'approve'
         ])->name('final-grades.approve');
-
     });
 
 
@@ -367,7 +366,6 @@ Route::middleware('auth')->group(function () {
         ModuleController::class,
         'streamPdf'
     ])->name('modules.pdf-view');
-
 });
 
 
@@ -409,10 +407,15 @@ Route::middleware('auth')->group(function () {
         'submit'
     ])->name('quiz.submit');
 
+    Route::get('/modules/{module}/cover', [
+        \App\Http\Controllers\Admin\ModuleController::class,
+        'cover'
+    ])->name('modules.cover');
+
+
     // Menampilkan hasil latihan
     Route::get('/quiz/{attempt}/result', [
         QuizController::class,
         'result'
     ])->name('quiz.result');
-
 });
