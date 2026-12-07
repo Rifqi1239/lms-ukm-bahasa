@@ -10,6 +10,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
+<link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {

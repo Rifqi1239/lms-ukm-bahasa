@@ -11,6 +11,8 @@
   
 </head>
 
+<link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
+
 <body>
 
 <header class="quiz-header">

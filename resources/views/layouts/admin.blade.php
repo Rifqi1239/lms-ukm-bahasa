@@ -12,6 +12,8 @@
     @stack('styles')
 </head>
 
+<link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
+
 <body class="lms-page admin-page">
 
     <div class="admin-layout">

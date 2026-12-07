@@ -8,6 +8,9 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
+
+<link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
+
 <body class="login-page">
 
     <main class="login-container">
