@@ -46,6 +46,12 @@
                 Riwayat Latihan
             </a>
 
+            <a
+                href="{{ route('member.final-grades.index') }}"
+                class="nav-link {{ request()->routeIs('member.final-grades.*') ? 'active' : '' }}">
+                Penilaian Akhir
+            </a>
+
         </div>
 
         <div class="nav-user">

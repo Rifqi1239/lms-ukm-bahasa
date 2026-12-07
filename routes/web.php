@@ -37,15 +37,20 @@ Route::get('/', function () {
 |--------------------------------------------------------------------------
 */
 
-// Form login
-Route::get('/login', [AuthController::class, 'showLogin'])
-    ->name('login');
+// Pengguna yang sudah login tidak dapat membuka halaman login.
+Route::middleware('guest')->group(function () {
 
-// Proses login
-Route::post('/login', [AuthController::class, 'login'])
-    ->name('login.process');
+    // Form login
+    Route::get('/login', [AuthController::class, 'showLogin'])
+        ->name('login');
 
-// Logout
+    // Proses login dengan pembatasan percobaan.
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:5,1')
+        ->name('login.process');
+});
+
+// Logout hanya dapat dilakukan pengguna yang sudah login.
 Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
@@ -55,9 +60,10 @@ Route::post('/logout', [AuthController::class, 'logout'])
 |--------------------------------------------------------------------------
 | DASHBOARD ANGGOTA
 |--------------------------------------------------------------------------
+| Hanya anggota yang dapat mengakses dashboard anggota.
 */
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'role:anggota'])->group(function () {
 
     Route::get('/dashboard', [
         DashboardController::class,
@@ -71,17 +77,19 @@ Route::middleware('auth')->group(function () {
 |--------------------------------------------------------------------------
 | DASHBOARD ADMIN DAN PENGAJAR
 |--------------------------------------------------------------------------
+| Admin dan pengajar menggunakan dashboard bersama.
 */
 
-// Dashboard bersama admin dan pengajar
-Route::get('/admin/dashboard', [
-    AdminDashboardController::class,
-    'index'
-])
-    ->middleware(['auth', 'role:admin,pengajar'])
-    ->name('admin.dashboard');
+Route::middleware(['auth', 'role:admin,pengajar'])->group(function () {
 
-// Alamat dashboard lama pengajar diarahkan ke dashboard bersama
+    Route::get('/admin/dashboard', [
+        AdminDashboardController::class,
+        'index'
+    ])->name('admin.dashboard');
+
+});
+
+// Alamat dashboard lama pengajar diarahkan ke dashboard bersama.
 Route::get('/dashboard-pengajar', function () {
     return redirect()->route('admin.dashboard');
 })
@@ -184,7 +192,7 @@ Route::middleware(['auth', 'role:admin'])
 | KELOLA MODUL
 |--------------------------------------------------------------------------
 | Admin dan pengajar dapat mengelola modul.
-| Pembatasan kelompok bahasa dilakukan di controller.
+| Pembatasan kelompok bahasa tetap dilakukan di controller.
 */
 
 Route::middleware(['auth', 'role:admin,pengajar'])
@@ -212,10 +220,17 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             'edit'
         ])->name('modules.edit');
 
+        // Menampilkan PDF modul untuk admin dan pengajar.
         Route::get('/modules/{module}/pdf', [
             AdminModuleController::class,
             'pdf'
         ])->name('modules.pdf');
+
+        // Menampilkan sampul modul untuk admin dan pengajar.
+        Route::get('/modules/{module}/cover', [
+            AdminModuleController::class,
+            'cover'
+        ])->name('modules.cover');
 
         Route::put('/modules/{module}', [
             AdminModuleController::class,
@@ -234,8 +249,8 @@ Route::middleware(['auth', 'role:admin,pengajar'])
 |--------------------------------------------------------------------------
 | KELOLA SOAL LATIHAN
 |--------------------------------------------------------------------------
-| Admin dan pengajar dapat mengelola soal latihan.
-| Pembatasan kelompok bahasa dilakukan di controller.
+| Admin dan pengajar dapat mengelola soal.
+| Pembatasan kelompok bahasa tetap dilakukan di controller.
 */
 
 Route::middleware(['auth', 'role:admin,pengajar'])
@@ -280,8 +295,8 @@ Route::middleware(['auth', 'role:admin,pengajar'])
 |--------------------------------------------------------------------------
 | HASIL BELAJAR DAN PENILAIAN AKHIR
 |--------------------------------------------------------------------------
-| Admin dapat melihat semua kelompok.
-| Pengajar hanya boleh melihat kelompok yang ditugaskan.
+| Admin dan pengajar dapat mengakses fitur ini.
+| Pembatasan kelompok bahasa tetap dilakukan di controller.
 */
 
 Route::middleware(['auth', 'role:admin,pengajar'])
@@ -320,6 +335,8 @@ Route::middleware(['auth', 'role:admin,pengajar'])
 |--------------------------------------------------------------------------
 | PENILAIAN AKHIR ANGGOTA
 |--------------------------------------------------------------------------
+| Anggota hanya dapat mengakses halaman penilaian akhirnya sendiri.
+| Pemeriksaan kepemilikan tetap wajib dilakukan di controller.
 */
 
 Route::get('/penilaian-akhir', [
@@ -334,9 +351,11 @@ Route::get('/penilaian-akhir', [
 |--------------------------------------------------------------------------
 | MODUL PEMBELAJARAN ANGGOTA
 |--------------------------------------------------------------------------
+| Hanya anggota yang dapat mengakses modul pembelajaran.
+| Pembatasan kelompok bahasa tetap dilakukan di controller.
 */
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'role:anggota'])->group(function () {
 
     // Menyimpan progres membaca
     Route::post('/modules/{module}/progress', [
@@ -375,9 +394,11 @@ Route::middleware('auth')->group(function () {
 |--------------------------------------------------------------------------
 | LATIHAN ANGGOTA
 |--------------------------------------------------------------------------
+| Hanya anggota yang dapat memulai dan mengerjakan latihan.
+| Pemeriksaan kepemilikan percobaan tetap wajib di controller.
 */
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'role:anggota'])->group(function () {
 
     // Riwayat latihan
     Route::get('/quiz/history', [
