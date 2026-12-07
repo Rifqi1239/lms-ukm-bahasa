@@ -9,6 +9,72 @@
 
 @section('content')
 
+    <style>
+        .module-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .module-action-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 8px 13px;
+            border-radius: 7px;
+            border: 1px solid transparent;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease;
+        }
+
+        .module-action-button:hover {
+            transform: translateY(-1px);
+        }
+
+        .module-action-edit {
+            color: #1d4ed8;
+            background: #eff6ff;
+            border-color: #bfdbfe;
+        }
+
+        .module-action-edit:hover {
+            background: #dbeafe;
+        }
+
+        .module-action-delete {
+            color: #b91c1c;
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        .module-action-delete:hover {
+            background: #fee2e2;
+        }
+
+        .module-action-button svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 640px) {
+            .module-actions {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .module-action-button {
+                width: 100%;
+            }
+        }
+    </style>
+
     <section class="modules-content">
 
         {{-- NOTIFIKASI SUKSES --}}
@@ -181,19 +247,58 @@
 
                                 <div class="module-actions">
 
-                                    <a href="{{ route('admin.modules.edit', $module) }}">
+                                    {{-- TOMBOL EDIT --}}
+                                    <a
+                                        href="{{ route('admin.modules.edit', $module) }}"
+                                        class="module-action-button module-action-edit"
+                                        title="Edit modul"
+                                    >
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                        >
+                                            <path d="M12 20h9"/>
+                                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/>
+                                        </svg>
+
                                         Edit
                                     </a>
 
+                                    {{-- TOMBOL HAPUS --}}
                                     <form
                                         action="{{ route('admin.modules.destroy', $module) }}"
                                         method="POST"
-                                        onsubmit="return confirm('Yakin ingin menghapus modul ini?')"
+                                        onsubmit="return confirm('Yakin ingin menghapus modul {{ addslashes($module->title) }}?')"
                                     >
                                         @csrf
                                         @method('DELETE')
 
-                                        <button type="submit">
+                                        <button
+                                            type="submit"
+                                            class="module-action-button module-action-delete"
+                                            title="Hapus modul"
+                                        >
+                                            <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            >
+                                                <path d="M3 6h18"/>
+                                                <path d="M8 6V4h8v2"/>
+                                                <path d="m19 6-1 14H6L5 6"/>
+                                                <path d="M10 11v5"/>
+                                                <path d="M14 11v5"/>
+                                            </svg>
+
                                             Hapus
                                         </button>
                                     </form>
