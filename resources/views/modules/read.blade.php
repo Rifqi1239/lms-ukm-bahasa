@@ -639,8 +639,8 @@
         /**
          * Menampilkan halaman PDF dengan ukuran yang sesuai.
          */
-        async function renderPage() {
 
+        async function renderPage() {
             if (!pdfDocument) return;
 
             const version = ++renderVersion;
@@ -651,7 +651,6 @@
             }
 
             try {
-
                 const page = await pdfDocument.getPage(currentPage);
 
                 if (version !== renderVersion) return;
@@ -670,16 +669,14 @@
                     viewportContainer.clientHeight - 16
                 );
 
+                const isPortrait =
+                    baseViewport.height > baseViewport.width;
+
                 const widthScale =
                     availableWidth / baseViewport.width;
 
                 const heightScale =
                     availableHeight / baseViewport.height;
-
-                // Buku portrait mengikuti lebar area baca.
-                // Slide landscape menyesuaikan lebar dan tinggi.
-                const isPortrait =
-                    baseViewport.height > baseViewport.width;
 
                 const fitScale = isPortrait ?
                     widthScale :
@@ -704,7 +701,8 @@
                 canvas.style.width = `${viewport.width}px`;
                 canvas.style.height = `${viewport.height}px`;
 
-                const transform = outputScale !== 1 ? [
+                const transform = outputScale !== 1 ?
+                    [
                         outputScale, 0,
                         0, outputScale,
                         0, 0
@@ -720,6 +718,13 @@
                 await renderTask.promise;
 
                 if (version !== renderVersion) return;
+
+                // KEMBALI KE POSISI ATAS SETIAP KALI PDF DIRENDER
+                viewportContainer.scrollTo({
+                    top: 0,
+                    left: 0,
+                    behavior: 'instant'
+                });
 
                 message.hidden = true;
 
@@ -737,13 +742,10 @@
                 zoomOutButton.disabled = zoom <= 0.5;
                 zoomInButton.disabled = zoom >= 2;
 
-                // Simpan progres setelah halaman berhasil ditampilkan.
                 await saveReadingProgress();
 
             } catch (error) {
-
                 if (error?.name !== 'RenderingCancelledException') {
-
                     console.error(error);
 
                     message.textContent =
@@ -753,6 +755,7 @@
                 }
             }
         }
+
 
         /**
          * Memuat dokumen PDF.

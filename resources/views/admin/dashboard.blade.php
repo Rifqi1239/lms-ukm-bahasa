@@ -1,9 +1,7 @@
-
 @extends('layouts.admin')
 
 @section('page_title', 'Dashboard')
 @section('breadcrumb', 'Dashboard')
-
 @section('content')
 
     @php
