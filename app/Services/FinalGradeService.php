@@ -16,18 +16,19 @@ class FinalGradeService
     /**
      * Menghitung nilai akhir seluruh anggota dalam satu kelompok bahasa.
      *
-     * Hanya latihan penilaian yang dihitung.
+     * Hanya latihan assessment yang dihitung.
      * Latihan mandiri tidak masuk perhitungan.
      */
     public function calculateForGroup(
         LanguageGroup $languageGroup,
-        User $actor
+        User $actor,
+        ?User $onlyMember = null
     ): Collection {
 
-        // Ambil modul yang memiliki latihan penilaian dengan jadwal.
-        // Tidak menggunakan is_active agar riwayat percobaan valid
-        // tetap dapat dihitung meskipun latihan dinonaktifkan.
-        $modules = Module::where('language_group_id', $languageGroup->id)
+        $modules = Module::where(
+            'language_group_id',
+            $languageGroup->id
+        )
             ->whereHas('practices', function ($query) {
                 $query->where('type', 'assessment')
                     ->whereNotNull('start_at')
@@ -47,15 +48,19 @@ class FinalGradeService
             ]);
         }
 
-        // Ambil pengaturan batas kelulusan.
         $setting = FinalGradeSetting::firstOrCreate(
             ['language_group_id' => $languageGroup->id],
             ['passing_score' => 75]
         );
 
-        // Ambil seluruh anggota kelompok bahasa.
-        $members = User::where('role', 'anggota')
-            ->where('language_group_id', $languageGroup->id)
+        $memberQuery = User::where('role', 'anggota')
+            ->where('language_group_id', $languageGroup->id);
+
+        if ($onlyMember !== null) {
+            $memberQuery->where('id', $onlyMember->id);
+        }
+
+        $members = $memberQuery
             ->orderBy('name')
             ->get();
 
@@ -63,31 +68,37 @@ class FinalGradeService
             return collect();
         }
 
-        // Ambil ID latihan penilaian dari seluruh modul.
         $practiceIds = $modules
             ->flatMap(function ($module) {
                 return $module->practices->pluck('id');
             })
             ->values();
 
-        // Ambil nilai tertinggi percobaan penilaian yang valid.
-        $bestScores = DB::table('quiz_attempts')
+        /*
+         * Ambil seluruh percobaan yang memenuhi syarat.
+         * Koreksi memakai corrected_score.
+         * Pembatalan tidak ikut dihitung.
+         */
+        $attempts = DB::table('quiz_attempts')
             ->join(
                 'module_practices',
                 'quiz_attempts.module_practice_id',
                 '=',
                 'module_practices.id'
             )
-            ->select(
-                'quiz_attempts.user_id',
-                'quiz_attempts.module_id'
-            )
-            ->selectRaw(
-                'MAX(
-                    quiz_attempts.score * 100.0 /
-                    NULLIF(quiz_attempts.total_questions, 0)
-                ) AS best_score'
-            )
+            ->leftJoin('quiz_attempt_adjustments as adjustments', function ($join) {
+                $join->on(
+                    'adjustments.quiz_attempt_id',
+                    '=',
+                    'quiz_attempts.id'
+                )->whereRaw(
+                    'adjustments.id = (
+                        SELECT MAX(latest.id)
+                        FROM quiz_attempt_adjustments AS latest
+                        WHERE latest.quiz_attempt_id = quiz_attempts.id
+                    )'
+                );
+            })
             ->whereIn('quiz_attempts.user_id', $members->pluck('id'))
             ->whereIn('quiz_attempts.module_practice_id', $practiceIds)
             ->where('module_practices.type', 'assessment')
@@ -104,13 +115,52 @@ class FinalGradeService
                 'module_practices.deadline_at'
             )
             ->where('quiz_attempts.total_questions', '>', 0)
-            ->groupBy(
+            ->where(function ($query) {
+                $query->whereNull('adjustments.id')
+                    ->orWhere('adjustments.action', '!=', 'void');
+            })
+            ->select(
+                'quiz_attempts.id as attempt_id',
                 'quiz_attempts.user_id',
-                'quiz_attempts.module_id'
+                'quiz_attempts.module_id',
+                'quiz_attempts.score',
+                'quiz_attempts.total_questions',
+                'adjustments.action as adjustment_action',
+                'adjustments.corrected_score'
             )
-            ->get()
-            ->keyBy(function ($item) {
-                return $item->user_id . '-' . $item->module_id;
+            ->get();
+
+        /*
+         * Tentukan skor setiap percobaan.
+         * Nilai dikonversi ke skala 0-100.
+         */
+        $attemptScores = $attempts->map(function ($attempt) {
+            if (
+                $attempt->adjustment_action === 'correct'
+                && $attempt->corrected_score !== null
+            ) {
+                $score = (float) $attempt->corrected_score;
+            } else {
+                $score = (
+                    (float) $attempt->score
+                    / (int) $attempt->total_questions
+                ) * 100;
+            }
+
+            $attempt->effective_score = round($score, 2);
+
+            return $attempt;
+        });
+
+        // Ambil nilai tertinggi per anggota dan modul.
+        $bestScores = $attemptScores
+            ->groupBy(function ($attempt) {
+                return $attempt->user_id
+                    . '-'
+                    . $attempt->module_id;
+            })
+            ->map(function ($items) {
+                return $items->sortByDesc('effective_score')->first();
             });
 
         $records = collect();
@@ -139,7 +189,7 @@ class FinalGradeService
                     $hasAttempt = $attempt !== null;
 
                     $score = $hasAttempt
-                        ? round((float) $attempt->best_score, 2)
+                        ? (float) $attempt->effective_score
                         : null;
 
                     $moduleScores[] = [
@@ -147,6 +197,9 @@ class FinalGradeService
                         'module_title' => $module->title,
                         'score' => $score,
                         'has_attempt' => $hasAttempt,
+                        'attempt_id' => $hasAttempt
+                            ? $attempt->attempt_id
+                            : null,
                     ];
 
                     if ($hasAttempt) {
@@ -154,7 +207,6 @@ class FinalGradeService
                     }
                 }
 
-                // Jika belum ada penilaian valid, nilai sementara 0.
                 $finalScore = count($validScores) > 0
                     ? round(
                         array_sum($validScores) / count($validScores),
@@ -173,7 +225,6 @@ class FinalGradeService
                     'calculated_at' => now(),
                 ];
 
-                // Cari catatan nilai terbaru milik anggota.
                 $latestRecord = FinalGradeRecord::where(
                     'user_id',
                     $member->id
@@ -189,15 +240,11 @@ class FinalGradeService
 
                 if ($latestRecord && $latestRecord->status === 'pending') {
 
-                    // Perbarui catatan pending terbaru.
                     $latestRecord->update($recordData);
 
                     $record = $latestRecord->fresh();
-
                 } else {
 
-                    // Jika belum ada catatan atau catatan terakhir
-                    // sudah disetujui, buat catatan pending baru.
                     $record = FinalGradeRecord::create(
                         array_merge($recordData, [
                             'status' => 'pending',

@@ -19,6 +19,9 @@ class FinalGradeRecord extends Model
         'approved_by',
         'calculated_at',
         'approved_at',
+        'revoked_by',
+        'revoked_at',
+        'revocation_reason',
     ];
 
     protected function casts(): array
@@ -30,12 +33,18 @@ class FinalGradeRecord extends Model
             'module_scores' => 'array',
             'calculated_at' => 'datetime',
             'approved_at' => 'datetime',
+            'revoked_at' => 'datetime',
         ];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function revokedBy()
+    {
+        return $this->belongsTo(User::class, 'revoked_by');
     }
 
     public function languageGroup(): BelongsTo

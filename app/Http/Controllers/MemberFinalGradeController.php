@@ -11,22 +11,29 @@ class MemberFinalGradeController extends Controller
     {
         $user = Auth::user();
 
-        // Halaman ini hanya untuk anggota
-        abort_unless($user->role === 'anggota', 403);
+        abort_unless($user && $user->role === 'anggota', 403);
 
-        // Ambil penilaian terakhir yang sudah disetujui pengajar
-        $record = FinalGradeRecord::where('user_id', $user->id)
-            ->where('status', 'approved')
-            ->orderByDesc('approved_at')
+        // Ambil satu record penilaian yang paling baru,
+        // tanpa memandang statusnya.
+        $latestRecord = FinalGradeRecord::where('user_id', $user->id)
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
+
+        // Nilai hanya boleh ditampilkan jika record terbaru approved.
+        $record = (
+            $latestRecord && $latestRecord->status === 'approved'
+        ) ? $latestRecord : null;
+
+        $gradeStatus = $latestRecord
+            ? $latestRecord->status
+            : 'not_available';
 
         $moduleScores = [];
 
         if ($record) {
             $moduleScores = $record->module_scores ?? [];
 
-            // Antisipasi jika JSON belum dikonversi menjadi array
             if (is_string($moduleScores)) {
                 $moduleScores = json_decode($moduleScores, true) ?? [];
             }
@@ -34,7 +41,8 @@ class MemberFinalGradeController extends Controller
 
         return view('member.final-grades.index', compact(
             'record',
-            'moduleScores'
+            'moduleScores',
+            'gradeStatus'
         ));
     }
 }

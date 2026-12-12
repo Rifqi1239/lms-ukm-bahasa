@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 
@@ -97,142 +96,167 @@
             </p>
         </section>
 
+
         @if (!$record)
 
-            <!-- Belum ada penilaian -->
-            <section class="final-grade-empty">
+        <section class="final-grade-empty">
 
-                <div class="final-grade-empty-icon">📊</div>
+            <div class="final-grade-empty-icon">📊</div>
 
-                <h2>Penilaian Belum Tersedia</h2>
+            @if ($gradeStatus === 'pending')
 
-                <p>
-                    Nilai akhir kamu belum disetujui oleh pengajar.
-                    Silakan periksa kembali setelah pengajar menyelesaikan
-                    proses penilaian.
-                </p>
+            <h2>Menunggu Persetujuan Pengajar</h2>
 
-                <a
-                    href="{{ route('modules.index') }}"
-                    class="button button-primary">
-                    Lihat Modul
-                </a>
+            <p>
+                Penilaian akhir kamu sedang menunggu pemeriksaan
+                dan persetujuan dari pengajar. Nilai akan ditampilkan
+                setelah proses persetujuan selesai.
+            </p>
 
-            </section>
+            @elseif ($gradeStatus === 'revoked')
+
+            <h2>Persetujuan Penilaian Dicabut</h2>
+
+            <p>
+                Persetujuan nilai akhir kamu telah dicabut oleh pengajar.
+                Nilai akhir belum dapat ditampilkan saat ini.
+                Silakan hubungi pengajar untuk informasi lebih lanjut.
+            </p>
+
+            @else
+
+            <h2>Penilaian Belum Tersedia</h2>
+
+            <p>
+                Belum ada penilaian akhir yang disetujui untuk akun kamu.
+                Silakan periksa kembali setelah pengajar menyelesaikan
+                proses penilaian.
+            </p>
+
+            @endif
+
+            <a
+                href="{{ route('modules.index') }}"
+                class="button button-primary">
+                Lihat Modul
+            </a>
+
+        </section>
 
         @else
 
-            @php
-                $isPassed = (float) $record->final_score >= (float) $record->passing_score;
-            @endphp
 
-            <!-- Ringkasan nilai -->
-            <section class="final-grade-summary">
+        @php
+        $isPassed = (float) $record->final_score >= (float) $record->passing_score;
+        @endphp
 
-                <div class="final-grade-main">
+        <!-- Ringkasan nilai -->
+        <section class="final-grade-summary">
 
-                    <span class="grade-label">Nilai Akhir</span>
+            <div class="final-grade-main">
 
-                    <div class="grade-number">
-                        {{ number_format((float) $record->final_score, 2, ',', '.') }}
-                    </div>
+                <span class="grade-label">Nilai Akhir</span>
 
-                    <span class="grade-status {{ $isPassed ? 'passed' : 'not-passed' }}">
-                        {{ $isPassed ? 'Memenuhi Nilai Kelulusan' : 'Belum Memenuhi Nilai Kelulusan' }}
-                    </span>
-
+                <div class="grade-number">
+                    {{ number_format((float) $record->final_score, 2, ',', '.') }}
                 </div>
 
-                <div class="final-grade-details">
+                <span class="grade-status {{ $isPassed ? 'passed' : 'not-passed' }}">
+                    {{ $isPassed ? 'Memenuhi Nilai Kelulusan' : 'Belum Memenuhi Nilai Kelulusan' }}
+                </span>
 
-                    <div class="grade-detail-item">
-                        <span>Batas Kelulusan</span>
+            </div>
+
+            <div class="final-grade-details">
+
+                <div class="grade-detail-item">
+                    <span>Batas Kelulusan</span>
+                    <strong>
+                        {{ number_format((float) $record->passing_score, 2, ',', '.') }}
+                    </strong>
+                </div>
+
+                <div class="grade-detail-item">
+                    <span>Jumlah Modul Dinilai</span>
+                    <strong>{{ $record->total_modules }} Modul</strong>
+                </div>
+
+                <div class="grade-detail-item">
+                    <span>Tanggal Persetujuan</span>
+                    <strong>
+                        {{ $record->approved_at?->format('d M Y') ?? '-' }}
+                    </strong>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- Rincian nilai modul -->
+        <section class="final-grade-section">
+
+            <div class="section-heading">
+                <div>
+                    <h2>Rincian Nilai Modul</h2>
+                    <p>
+                        Nilai terbaik dari latihan setiap modul
+                        yang memiliki soal.
+                    </p>
+                </div>
+            </div>
+
+            @if (count($moduleScores) > 0)
+
+            <div class="module-score-list">
+
+                @foreach ($moduleScores as $item)
+
+                <article class="module-score-item">
+
+                    <div class="module-score-info">
+
                         <strong>
-                            {{ number_format((float) $record->passing_score, 2, ',', '.') }}
+                            {{ $item['module_title'] ?? 'Modul' }}
                         </strong>
-                    </div>
 
-                    <div class="grade-detail-item">
-                        <span>Jumlah Modul Dinilai</span>
-                        <strong>{{ $record->total_modules }} Modul</strong>
-                    </div>
-
-                    <div class="grade-detail-item">
-                        <span>Tanggal Persetujuan</span>
-                        <strong>
-                            {{ $record->approved_at?->format('d M Y') ?? '-' }}
-                        </strong>
-                    </div>
-
-                </div>
-
-            </section>
-
-            <!-- Rincian nilai modul -->
-            <section class="final-grade-section">
-
-                <div class="section-heading">
-                    <div>
-                        <h2>Rincian Nilai Modul</h2>
-                        <p>
-                            Nilai terbaik dari latihan setiap modul
-                            yang memiliki soal.
-                        </p>
-                    </div>
-                </div>
-
-                @if (count($moduleScores) > 0)
-
-                    <div class="module-score-list">
-
-                        @foreach ($moduleScores as $item)
-
-                            <article class="module-score-item">
-
-                                <div class="module-score-info">
-
-                                    <strong>
-                                        {{ $item['module_title'] ?? 'Modul' }}
-                                    </strong>
-
-                                    <span>
-                                        {{ !empty($item['has_attempt'])
+                        <span>
+                            {{ !empty($item['has_attempt'])
                                             ? 'Latihan telah dikerjakan'
                                             : 'Belum mengerjakan latihan' }}
-                                    </span>
-
-                                </div>
-
-                                <div class="module-score-value">
-                                    {{ number_format((float) ($item['score'] ?? 0), 2, ',', '.') }}
-                                </div>
-
-                            </article>
-
-                        @endforeach
+                        </span>
 
                     </div>
 
-                @else
+                    <div class="module-score-value">
+                        {{ number_format((float) ($item['score'] ?? 0), 2, ',', '.') }}
+                    </div>
 
-                    <p>Belum ada rincian nilai modul.</p>
+                </article>
 
-                @endif
+                @endforeach
 
-            </section>
+            </div>
 
-            <!-- Informasi -->
-            <section class="final-grade-note">
+            @else
 
-                <strong>Informasi Penilaian</strong>
+            <p>Belum ada rincian nilai modul.</p>
 
-                <p>
-                    Nilai akhir merupakan rata-rata nilai terbaik dari
-                    seluruh modul yang memiliki soal latihan. Nilai ini
-                    telah diperiksa dan disetujui oleh pengajar.
-                </p>
+            @endif
 
-            </section>
+        </section>
+
+        <!-- Informasi -->
+        <section class="final-grade-note">
+
+            <strong>Informasi Penilaian</strong>
+
+            <p>
+                Nilai akhir merupakan rata-rata nilai terbaik dari
+                seluruh modul yang memiliki soal latihan. Nilai ini
+                telah diperiksa dan disetujui oleh pengajar.
+            </p>
+
+        </section>
 
         @endif
 

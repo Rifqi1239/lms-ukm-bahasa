@@ -69,7 +69,6 @@ Route::middleware(['auth', 'role:anggota'])->group(function () {
         DashboardController::class,
         'index'
     ])->name('dashboard');
-
 });
 
 
@@ -86,7 +85,6 @@ Route::middleware(['auth', 'role:admin,pengajar'])->group(function () {
         AdminDashboardController::class,
         'index'
     ])->name('admin.dashboard');
-
 });
 
 // Alamat dashboard lama pengajar diarahkan ke dashboard bersama.
@@ -138,7 +136,6 @@ Route::middleware(['auth', 'role:admin'])
             MemberController::class,
             'destroy'
         ])->name('members.destroy');
-
     });
 
 
@@ -183,7 +180,6 @@ Route::middleware(['auth', 'role:admin'])
             LanguageGroupController::class,
             'toggleStatus'
         ])->name('language-groups.toggle-status');
-
     });
 
 
@@ -241,7 +237,6 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             AdminModuleController::class,
             'destroy'
         ])->name('modules.destroy');
-
     });
 
 
@@ -287,16 +282,14 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             QuestionController::class,
             'destroy'
         ])->name('questions.destroy');
-
     });
+
 
 
 /*
 |--------------------------------------------------------------------------
 | HASIL BELAJAR DAN PENILAIAN AKHIR
 |--------------------------------------------------------------------------
-| Admin dan pengajar dapat mengakses fitur ini.
-| Pembatasan kelompok bahasa tetap dilakukan di controller.
 */
 
 Route::middleware(['auth', 'role:admin,pengajar'])
@@ -316,19 +309,48 @@ Route::middleware(['auth', 'role:admin,pengajar'])
             'index'
         ])->name('final-grades.index');
 
-        // Menghitung nilai akhir
+        // Hitung ulang nilai akhir
         Route::post('/final-grades/calculate', [
             FinalGradeController::class,
             'calculate'
         ])->name('final-grades.calculate');
 
-        // Menyetujui nilai akhir
+        // Detail nilai anggota
+        Route::get('/final-grades/{record}', [
+            FinalGradeController::class,
+            'show'
+        ])->name('final-grades.show');
+
+        // Setujui nilai akhir
         Route::post('/final-grades/{record}/approve', [
             FinalGradeController::class,
             'approve'
         ])->name('final-grades.approve');
 
+        // Batalkan persetujuan nilai akhir
+        Route::post('/final-grades/{record}/revoke', [
+            FinalGradeController::class,
+            'revoke'
+        ])->name('final-grades.revoke');
+
+        // Batalkan percobaan kuis
+        Route::post('/quiz-attempts/{attempt}/void', [
+            FinalGradeController::class,
+            'voidAttempt'
+        ])->name('quiz-attempts.void');
+
+        // Koreksi skor percobaan kuis
+        Route::post('/quiz-attempts/{attempt}/correct', [
+            FinalGradeController::class,
+            'correctAttempt'
+        ])->name('quiz-attempts.correct');
+
+        Route::post(
+            '/final-grades/{record}/restore-approval',
+            [FinalGradeController::class, 'restoreApproval']
+        )->name('final-grades.restore-approval');
     });
+
 
 
 /*
@@ -386,8 +408,8 @@ Route::middleware(['auth', 'role:anggota'])->group(function () {
         ModuleController::class,
         'streamPdf'
     ])->name('modules.pdf-view');
-
 });
+
 
 
 /*
@@ -435,5 +457,8 @@ Route::middleware(['auth', 'role:anggota'])->group(function () {
         QuizController::class,
         'result'
     ])->name('quiz.result');
-
 });
+
+
+Route::get('/final-grades/{record}', [FinalGradeController::class, 'show'])
+    ->name('final-grades.show');
