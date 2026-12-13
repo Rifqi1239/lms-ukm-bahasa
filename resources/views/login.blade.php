@@ -61,7 +61,7 @@
                         id="kode_kelompok"
                         name="kode_kelompok"
                         value="{{ old('kode_kelompok') }}"
-                        placeholder="Contoh: arb001"
+                        placeholder="Masukkan kode kelompok bahasa Anda"
                         required
                     >
                 </div>
