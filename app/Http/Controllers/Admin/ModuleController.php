@@ -461,27 +461,40 @@ class ModuleController extends Controller
     }
 
     /**
-     * Menghapus modul dan file terkait.
+     * Menghapus modul beserta seluruh data terkait.
      */
     public function destroy(Module $module)
     {
         $this->authorizeModuleAccess($module);
 
+        $disk = Storage::disk('public');
+
+        // Simpan lokasi file sebelum data modul dihapus.
         $pdfPath = $module->pdf_file;
         $coverPath = $module->cover_image;
 
-        $module->delete();
+        // Hapus data database dalam satu transaksi.
+        DB::transaction(function () use ($module) {
 
+            // Hapus progres membaca anggota.
+            ReadingProgress::where('module_id', $module->id)->delete();
+
+            // Hapus modul.
+            // Data turunannya mengikuti aturan foreign key cascade.
+            $module->delete();
+        });
+
+        // File dihapus setelah transaksi database berhasil.
         if ($pdfPath) {
-            Storage::disk('public')->delete($pdfPath);
+            $disk->delete($pdfPath);
         }
 
         if ($coverPath) {
-            Storage::disk('public')->delete($coverPath);
+            $disk->delete($coverPath);
         }
 
         return redirect()
             ->route('admin.modules.index')
-            ->with('success', 'Modul berhasil dihapus.');
+            ->with('success', 'Modul beserta seluruh data terkait berhasil dihapus.');
     }
 }
