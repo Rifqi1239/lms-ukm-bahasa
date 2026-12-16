@@ -85,11 +85,11 @@ class QuestionController extends Controller
     /**
      * Mendapatkan atau membuat latihan berdasarkan modul dan tipe.
      *
-     * Jika latihan sudah ada, periksa jadwal LAMA terlebih dahulu.
-     * Jika jadwal lama sudah berakhir, jadwal baru boleh disimpan,
-     * termasuk ketika jadwal baru membuka kembali periode penilaian.
+     * Latihan baru boleh dibuat dengan jadwal yang sedang berlangsung.
+     * Soal pertama dapat disimpan bersamaan dengan pembuatan latihan.
      *
-     * Jika latihan belum ada, jadwal awal diperiksa setelah dibuat.
+     * Jika latihan sudah ada, jadwal lama tetap diperiksa.
+     * Soal tidak boleh dikelola selama periode assessment aktif.
      */
     private function getOrCreatePractice(array $data): ModulePractice
     {
@@ -101,8 +101,8 @@ class QuestionController extends Controller
         $alreadyExists = $practice->exists;
 
         if ($alreadyExists) {
-            // Pemeriksaan dilakukan menggunakan jadwal lama.
-            // Histori tidak menghalangi perubahan setelah deadline.
+            // Periksa jadwal lama sebelum perubahan.
+            // Assessment aktif tetap terkunci.
             $this->ensurePracticeCanManageQuestions($practice);
         }
 
@@ -118,13 +118,13 @@ class QuestionController extends Controller
 
         $practice->save();
 
-        if (!$alreadyExists) {
-            // Latihan baru tidak boleh langsung dibuat dalam periode aktif.
-            $this->ensurePracticeCanManageQuestions($practice);
-        }
+        // Tidak perlu memeriksa jadwal baru di sini.
+        // Soal pertama boleh dibuat bersamaan dengan latihan baru.
+        // Penguncian akan berlaku pada permintaan pengelolaan berikutnya.
 
         return $practice;
     }
+
 
     /**
      * Memeriksa apakah soal memiliki histori pengerjaan.

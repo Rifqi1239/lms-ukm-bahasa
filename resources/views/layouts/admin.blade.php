@@ -7,24 +7,24 @@
 
     <title>@yield('title', 'Dashboard Admin | LMS UKM Bahasa')</title>
 
+    <link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
+
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @stack('styles')
 </head>
 
-<link rel="icon" type="image/png" href="{{ asset('assets/images/logo-ukm-bahasa.png') }}">
-
 <body class="lms-page admin-page">
 
     <div class="admin-layout">
 
-        <!-- SIDEBAR -->
+        {{-- SIDEBAR --}}
         @include('components.admin.sidebar')
 
-        <!-- AREA UTAMA -->
+        {{-- AREA UTAMA --}}
         <div class="admin-main">
 
-            <!-- TOPBAR -->
+            {{-- TOPBAR --}}
             <header class="admin-topbar">
 
                 <div>
@@ -45,6 +45,7 @@
 
                     <div class="admin-profile-info">
                         <span>{{ auth()->user()->name }}</span>
+
                         <small>
                             {{ auth()->user()->role === 'admin' ? 'Administrator' : 'Pengajar' }}
                         </small>
@@ -54,12 +55,12 @@
 
             </header>
 
-            <!-- KONTEN HALAMAN -->
+            {{-- KONTEN HALAMAN --}}
             <main class="admin-content">
 
                 @yield('content')
 
-                <!-- FOOTER -->
+                {{-- FOOTER --}}
                 <footer class="admin-footer">
                     LMS UKM Bahasa &copy; {{ date('Y') }}
                 </footer>
