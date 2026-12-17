@@ -1,14 +1,14 @@
 
+
 name: Deploy LMS to InfinityFree
 
 on:
+  push:
+    branches:
+      - main
+
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Simulasi tanpa mengunggah file"
-        required: true
-        type: boolean
-        default: true
+
 
 permissions:
   contents: read
@@ -53,5 +53,5 @@ jobs:
           FTP_PORT: "21"
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_DRY_RUN: ${{ inputs.dry_run }}
+          FTP_DRY_RUN: "false"
         run: python .github/scripts/ftp_upload.py
