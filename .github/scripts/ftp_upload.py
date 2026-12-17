@@ -1,8 +1,9 @@
 
 import os
 import ssl
+import time
 from pathlib import Path, PurePosixPath
-from ftplib import FTP_TLS, error_perm
+from ftplib import FTP_TLS, error_perm, all_errors
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,7 +28,9 @@ EXCLUDED_DIRS = {
     "public/storage",
 }
 
-# Semua .htaccess dipertahankan di hosting.
+MAX_RETRIES = 3
+
+
 def collect_files():
     files = []
 
@@ -57,7 +60,6 @@ def collect_files():
 
             for filename in filenames:
                 path = current_path / filename
-                relative = path.relative_to(ROOT).as_posix()
 
                 if path.is_symlink():
                     continue
@@ -70,10 +72,125 @@ def collect_files():
 
                 files.append(path)
 
+    # Upload autoload Composer saja, bukan seluruh vendor.
+    vendor_autoload = ROOT / "vendor" / "autoload.php"
+
+    if not vendor_autoload.is_file():
+        raise RuntimeError(
+            "vendor/autoload.php tidak ditemukan. "
+            "Jalankan composer install terlebih dahulu."
+        )
+
+    files.append(vendor_autoload)
+
+    composer_dir = ROOT / "vendor" / "composer"
+
+    autoload_files = list(composer_dir.glob("autoload_*.php"))
+
+    if not autoload_files:
+        raise RuntimeError(
+            "File autoload Composer tidak ditemukan."
+        )
+
+    files.extend(
+        path for path in autoload_files
+        if path.is_file() and not path.is_symlink()
+    )
+
     return sorted(
-        files,
+        set(files),
         key=lambda p: p.relative_to(ROOT).as_posix()
     )
+
+
+def connect_ftp(host, port, username, password):
+    ftp = FTP_TLS(
+        context=ssl.create_default_context(),
+        timeout=90
+    )
+
+    ftp.connect(host, port)
+    ftp.auth()
+    ftp.login(username, password)
+    ftp.prot_p()
+    ftp.set_pasv(True)
+
+    ftp.cwd("/")
+    ftp.cwd("htdocs")
+
+    return ftp
+
+
+def close_ftp(ftp):
+    if ftp is not None:
+        try:
+            ftp.close()
+        except Exception:
+            pass
+
+
+def prepare_remote_directory(ftp, remote):
+    ftp.cwd("/")
+    ftp.cwd("htdocs")
+
+    for part in remote.parent.parts:
+        if part in ("", "."):
+            continue
+
+        try:
+            ftp.cwd(part)
+        except error_perm:
+            ftp.mkd(part)
+            ftp.cwd(part)
+
+
+
+def upload_file(ftp, path, host, port, username, password):
+    relative = path.relative_to(ROOT).as_posix()
+    remote = PurePosixPath(relative)
+
+    last_error = None
+
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            if ftp is None:
+                ftp = connect_ftp(
+                    host, port, username, password
+                )
+
+            prepare_remote_directory(ftp, remote)
+
+            with path.open("rb") as file:
+                ftp.storbinary(
+                    f"STOR {remote.name}",
+                    file,
+                    blocksize=64 * 1024
+                )
+
+            print("UPLOADED:", relative)
+            return ftp
+
+        except all_errors as error:
+            last_error = error
+
+            print(
+                f"UPLOAD FAILED ({attempt}/{MAX_RETRIES}): "
+                f"{relative} - {error}"
+            )
+
+            close_ftp(ftp)
+            ftp = None
+
+            if attempt < MAX_RETRIES:
+                delay = attempt * 5
+                print(f"Reconnect dalam {delay} detik...")
+                time.sleep(delay)
+
+    raise RuntimeError(
+        f"Gagal mengunggah setelah {MAX_RETRIES} percobaan: "
+        f"{relative}"
+    ) from last_error
+
 
 
 def main():
@@ -94,73 +211,52 @@ def main():
     if not (ROOT / "public/build/manifest.json").is_file():
         raise RuntimeError("Hasil build Vite tidak ditemukan.")
 
-    ftp = FTP_TLS(
-        context=ssl.create_default_context(),
-        timeout=60
-    )
+    print("Files prepared:", len(files))
+
+    if dry_run:
+        print("\nDRY RUN - NO FILES WILL BE UPLOADED")
+
+        for path in files:
+            print(
+                "WOULD UPLOAD:",
+                path.relative_to(ROOT).as_posix()
+            )
+
+        print("\nDry run completed.")
+        return
+
+    ftp = None
+    uploaded = 0
 
     try:
-        ftp.connect(host, port)
-        ftp.auth()
-        ftp.login(username, password)
-        ftp.prot_p()
-        ftp.set_pasv(True)
-
-        ftp.cwd("/")
-        ftp.cwd("htdocs")
+        ftp = connect_ftp(
+            host, port, username, password
+        )
 
         print("FTP connection successful!")
         print("Target directory:", ftp.pwd())
-        print("Files prepared:", len(files))
 
-        if dry_run:
-            print("\nDRY RUN - NO FILES WILL BE UPLOADED")
+        for index, path in enumerate(files, start=1):
+            print(f"\n[{index}/{len(files)}]")
 
-            for path in files:
-                print(
-                    "WOULD UPLOAD:",
-                    path.relative_to(ROOT).as_posix()
-                )
-
-            print("\nDry run completed.")
-            return
-
-        uploaded = 0
-
-        for path in files:
-            relative = path.relative_to(ROOT).as_posix()
-            remote = PurePosixPath(relative)
-
-            # Selalu kembali ke htdocs sebelum berpindah folder.
-            ftp.cwd("/")
-            ftp.cwd("htdocs")
-
-            for part in remote.parent.parts:
-                if part in ("", "."):
-                    continue
-
-                try:
-                    ftp.cwd(part)
-                except error_perm:
-                    ftp.mkd(part)
-                    ftp.cwd(part)
-
-            with path.open("rb") as file:
-                ftp.storbinary(
-                    f"STOR {remote.name}",
-                    file
-                )
+            ftp = upload_file(
+                ftp,
+                path,
+                host,
+                port,
+                username,
+                password
+            )
 
             uploaded += 1
-            print("UPLOADED:", relative)
 
-        print(f"\nDeployment finished: {uploaded} files uploaded.")
+        print(
+            f"\nDeployment finished: "
+            f"{uploaded} files uploaded."
+        )
 
     finally:
-        try:
-            ftp.quit()
-        except Exception:
-            ftp.close()
+        close_ftp(ftp)
 
 
 if __name__ == "__main__":
