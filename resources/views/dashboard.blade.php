@@ -366,7 +366,7 @@
         </section>
 
         <footer class="dashboard-footer">
-            <p>UKM Bahasa · Sistem Pembelajaran Bahasa</p>
+            <p>UKM Bahasa · Sistem Pembelajaran Bahasa test</p>
         </footer>
 
     </main>
